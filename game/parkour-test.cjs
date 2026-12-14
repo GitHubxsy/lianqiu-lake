@@ -47,3 +47,34 @@ test('Practice rewind preserves the recorded strand',()=>{
  assert.deepEqual([b.p,b.flip,b.ghost],[a.p,a.flip,a.ghost]);
  while(!b.done)b.step(L.replay(b));assert.ok(b.win)
 });
+test('Gate launch aims from either edge at the actual first-lap line',()=>{
+ for(const gas of [-1,0,1])for(const side of [-1,1]){
+  const r=simulate(r=>({...L.replay(r),gas,...(r.s>L.length-25||r.rail?{side}:{})}),r=>r.events.includes('rail'));
+  assert.deepEqual(r.events,['break','rail'],gas+' / '+side)
+ }
+});
+test('Contact projects to a segment and rejects a backwards approach',()=>{
+ const line=[{x:20,y:1,z:2,d:10,s:10},{x:21,y:1,z:2,d:11,s:11}];
+ const f={origin:0,vx:28,vz:0},p={x:20.35,y:1.1,z:2};
+ assert.ok(Math.abs(L.contact(line,p,f).s-10.35)<1e-8);
+ assert.equal(L.contact(line,p,{...f,vx:-28}),null);
+ assert.equal(L.contact(line,p,{...f,origin:9}),null)
+});
+test('A regular rail jump can land or miss according to steering',()=>{
+ const jump=side=>simulate(r=>{
+  if(!r.rail||r.s<130)return L.replay(r);
+  return {jump:true,side}
+ },r=>r.events.includes('land'));
+ assert.ok(jump(0).events.includes('land'));
+ assert.match(jump(1).reason,/脱轨/)
+});
+test('Practice selects the last sector in the player’s own recording',()=>{
+ const r=simulate(L.replay,r=>r.time>=33);
+ const tick=L.previousSector(r),b=new L.Run();
+ for(const k of r.history.slice(0,tick))b.step(k);
+ assert.ok(b.rail&&b.flip>.9);
+ assert.ok(Math.abs(b.s-(L.release-32))<.5);
+ assert.deepEqual(b.line,r.line);
+ for(const k of r.history.slice(tick))b.step(k);
+ assert.deepEqual(b.p,r.p)
+});

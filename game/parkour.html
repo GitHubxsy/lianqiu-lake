@@ -29,6 +29,11 @@ aside{pointer-events:none;background:linear-gradient(#02172e66,transparent 20%,t
 #track div{height:100%;background:var(--a)}
 #loading{background:var(--ink);color:var(--a);display:grid;place-items:center;letter-spacing:.15em}
 @media(max-height:590px),(max-width:760px){footer{display:none}#demo{top:auto;bottom:16vh}p{max-width:80vw}#status,#clock{font-size:14px}button{padding:10px}}
+#speed,#gap{position:absolute;bottom:5vh;color:white;font:italic 800 22px monospace;text-shadow:0 2px 6px #031222,0 0 14px #06182a}
+#speed{left:3vw}#gap{right:3vw;color:var(--gold)}
+#hud.replaying{background:none}#hud.replaying :is(#clock,#status,#speed,#gap,#track){visibility:hidden}
+#hud.replaying #demo{opacity:0;transition:opacity .4s 2s}
+@media(max-width:760px){#gap,#speed{bottom:14vh;font-size:16px}}
 </style></head>
 <body>
 <canvas id="world"></canvas>
@@ -42,7 +47,7 @@ aside{pointer-events:none;background:linear-gradient(#02172e66,transparent 20%,t
 <footer><kbd>A / D</kbd> 转向　 <kbd>W / S</kbd> 加速 / 减速　 <kbd>空格</kbd> 跳跃 / 松板　 <kbd>F</kbd> 翻转<br>
 <kbd>R</kbd> 重来　 <kbd>B</kbd> 分段练习　 <kbd>K</kbd> 练习落环　 <kbd>T</kbd> 接管回放　 <kbd>Esc</kbd> 主菜单</footer>
 </main>
-<aside id="hud" hidden><div id="track"><div id="progress"></div></div><div id="status"></div><div id="clock"></div><div id="hint"></div><div id="demo">回放　·　按 T 接管</div></aside>
+<aside id="hud" hidden><div id="track"><div id="progress"></div></div><div id="status"></div><div id="clock"></div><div id="speed"></div><div id="gap"></div><div id="hint"></div><div id="demo">回放　·　按 T 接管</div></aside>
 <div id="loading">正在铺设练秋湖光轨…</div>
 <script>window.onerror=message=>{const n=document.getElementById('loading');n.hidden=false;n.textContent='请检查 WebGL 2 支持 · '+message}</script>
 <script>/*THREE*/</script><script>/*SCENE*/</script>

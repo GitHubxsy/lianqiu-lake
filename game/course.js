@@ -7,7 +7,7 @@ const LakeLine=(()=>{
  [35,9,-173],[17,14,-178],[-15,14,-178],[-35,11,-172],[-40,12,-157],
  [-40,20,-135],[-40,21,-125],[-40,21,-115],[-39,21,-104],
  [-31,20,-91],[-14,18,-83],[3,15,-89],[9,12,-104],[2,10,-120],
- [-15,8,-125],[-32,6,-119],[-40,5,-104],[-40,5,-89],[-40,5,-72],
+ [-15,8,-125],[-32,6,-119],[-32,5,-104],[-40,5,-89],[-32,5,-72],
  [-40,6,-52],[-40,4,-25],[-40,2.5,-10]
  ];
  const route=[],marks=[];
@@ -53,25 +53,85 @@ const LakeLine=(()=>{
  ];
  const hazards=[{s:46,side:-1},{s:marks[7],side:1},{s:marks[10],side:-1},
   {s:release-39,side:0},{s:release-17,side:0},{s:length-44,side:1}];
- const shortcut=(s)=>s>exit-2.3&&s<exit+2.3;
+ // Find a forward-facing contact on the recorded polyline, independent of course landmarks.
+ function contact(line,p,f){
+  let radius=f.gate?1.45:1.1,hit=null;
+  const horizontal=Math.hypot(f.vx,f.vz);
+  for(let i=line.length-1;i>0;i--){
+   const b=line[i];
+   if(b.d<f.origin+6)break;
+   if(Math.abs(p.x-b.x)>2.4||Math.abs(p.z-b.z)>2.4||Math.abs(p.y-b.y)>2.4)continue;
+   const a=line[i-1],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+   if(!f.gate&&f.vx*dx+f.vz*dz<horizontal*Math.hypot(dx,dz)*.96)continue;
+   const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)/((b.d-a.d)**2||1),0,1);
+   const gap=Math.hypot(a.x+t*dx-p.x,a.y+t*dy-p.y,a.z+t*dz-p.z);
+   if(gap>=radius)continue;
+   radius=gap;hit=sample(line,a.d+t*(b.d-a.d),'d')
+  }
+  return hit
+ }
+ // Seek by recorded crossings, so boost and braking do not shift practice starts.
+ const sectors=[[0,34,72,135,175,265,348,433,552],[0,106,202,release-66,release-32,exit+8]];
+ function previousSector(run){
+  let start=0;
+  for(const i of run.checkpoints)if(i<run.history.length-60)start=i;
+  return start
+ }
  class Run{
   constructor(){
    this.lap=1;this.s=this.u=this.v=this.time=this.air=this.flip=this.target=0;
-   this.speed=speed;this.events=[];this.p=pose(0);this.line=[{...this.p,t:0,d:0}];
-   this.history=[];this.reason='';this.done=false;this.cut=false;this.jumpHeld=this.flipHeld=false
+   this.speed=speed;this.events=[];this.p={...pose(0),lean:0};this.line=[{...this.p,t:0,d:0}];
+   this.history=[];this.checkpoints=[];this.sector=0;this.pull=null;this.reason='';this.done=false;this.cut=false;this.jumpHeld=this.flipHeld=false
   }
   fail(reason){this.reason=reason;this.done=true}
   get rail(){return this.lap===2}
   get ghost(){return sample(this.line,Math.min(this.first,(this.time-this.first)*1.198+.34),'t')}
   get end(){return this.line.at(-1).d}
+  launch(gate=false){
+   const drop=!gate&&this.flip>.9;
+   const pace=this.speed*(gate ? .948 : 1);
+   // Launch from the actual finish position, even when the two ends of lap one differ.
+   const a=gate?this.p:sample(this.line,this.d,'d');
+   const b=sample(this.line,this.d+(gate?pace*.43:1),'d');
+   const yaw=Math.atan2(b.x-a.x,b.z-a.z);
+   this.flight={age:0,gate,drop,origin:this.d,vx:Math.sin(yaw)*pace,vz:Math.cos(yaw)*pace,
+    vy:gate?8.7:drop?-3:10,roll:this.p.roll};
+   this.target=0;this.pull=null;
+   this.events.push(gate?'break':drop?'drop':'jump')
+  }
+  fly(side){
+   const f=this.flight;
+   f.age+=dt;
+   const yaw=Math.atan2(f.vx,f.vz);
+   f.vx-=Math.cos(yaw)*side*(f.gate?2:13)*dt;
+   f.vz+=Math.sin(yaw)*side*(f.gate?2:13)*dt;
+   f.vy-=34*dt;
+   const p=this.p;
+   this.p={x:p.x+f.vx*dt,y:p.y+f.vy*dt,z:p.z+f.vz*dt,roll:f.roll*(1-clamp(f.age/.77,0,1)),s:this.s};
+   if(f.vy<0&&f.age>.32){
+    const hit=contact(this.line,this.p,f);
+    if(hit){
+     this.pull={x:this.p.x-hit.x,y:this.p.y-hit.y-.4,z:this.p.z-hit.z,t:this.time};
+     this.d=hit.d;this.s=hit.s;this.flight=null;this.flip=this.target=this.u=this.v=0;
+     const cut=hit.d>f.origin+75;
+     this.cut||=cut;this.events.push(f.gate?'rail':cut?'catch':'land');
+     return
+    }
+   }
+   if(f.age>1.55||this.p.y<.3)this.fail(f.drop?'错过下层光轨 · 穿过青环时松板':'脱轨 · 对准光轨，落地前松开方向键')
+  }
   step(k={}){
    if(this.done)return;
    const jump=k.jump&&!this.jumpHeld,flip=k.flip&&!this.flipHeld;
    this.jumpHeld=!!k.jump;this.flipHeld=!!k.flip;
+   const mark=sectors[this.lap-1][this.sector];
+   if(this.s>=mark&&!this.flight){
+    this.checkpoints.push(this.history.length);this.sector++
+   }
    this.history.push({...k});
    this.time=this.history.length*dt;
    this.speed+=(speed*(1+.12*(k.gas||0))-this.speed)*dt*4;
-   const goal=(k.side||0)*(this.rail?.66:2.1);
+   const goal=(k.side||0)*(this.rail ? .66 : 2.1);
    this.v+=((goal-this.u)*105-this.v*17)*dt;
    this.u+=this.v*dt;
    const old=this.s;
@@ -80,63 +140,36 @@ const LakeLine=(()=>{
     if(jump&&!this.air)this.air=dt;
     const lift=this.air?Math.max(0,this.air*(10.5-15*this.air)):0;
     if(this.air){this.air+=dt;if(this.air>.7)this.air=0}
-    this.p=pose(this.s,this.u,lift);
+    this.p={...pose(this.s,this.u,lift),lean:clamp(this.v*.03+this.u*.092,-.43,.43)};
     for(const g of gaps)if(this.s>=g&&this.s<g+11&&lift<.08)return this.fail('断桥失足 · 在金色箭头尽头起跳');
     for(const b of barriers)if(old<b.s&&this.s>=b.s&&this.u*b.side<.92)return this.fail(b.side>0?'撞上挡板 · 向右避让':'撞上挡板 · 向左避让');
     this.line.push({...this.p,t:this.time,d:this.end+dist(this.p,this.line.at(-1))});
     if(this.s===length){
      this.first=this.time;this.lap=2;this.s=this.d=this.u=this.v=0;
-     this.air=0;this.p=this.line[0];this.events.push('break')
+     this.air=this.sector=0;this.launch(true)
     }
     return
    }
-   if(flip&&!this.flight)this.target=1-this.target;
+   if(this.flight)return this.fly(k.side||0);
+   if(flip)this.target=1-this.target;
    this.flip+=clamp(this.target-this.flip,-dt*3.7,dt*3.7);
-   if(jump&&!this.flight){
-    if(this.flip>.9){
-     const a=sample(this.line,this.d-1,'d'),b=sample(this.line,this.d+1,'d');
-     const yaw=Math.atan2(b.x-a.x,b.z-a.z);
-     this.flight={...this.p,age:0,vx:Math.sin(yaw)*this.speed,vz:Math.cos(yaw)*this.speed};
-     this.target=0;this.events.push('drop')
-    }else this.air=dt
-   }
-   if(this.flight){
-    const f=this.flight,t=f.age+=dt;
-    this.p={...f,x:f.x+f.vx*t-this.u,y:f.y-3*t-17*t*t,z:f.z+f.vz*t,roll:Math.PI*this.flip};
-    // Search only after detaching. A crossing alone cannot switch strands.
-    if(t>.55){
-     let best=1.05,hit;
-     for(let i=this.line.length-1;i>0;i--){
-      const p=this.line[i];if(p.s<=this.s+12)break;
-      if(!shortcut(p.s))continue;
-      const q=this.line[i-1];
-      const dot=(p.x-q.x)*f.vx+(p.z-q.z)*f.vz;
-      if(dot<.94*Math.hypot(p.x-q.x,p.z-q.z)*this.speed)continue;
-      const delta=dist(this.p,p);
-      if(delta<best){best=delta;hit=p}
-     }
-     if(hit){
-      this.d=hit.d;this.p=hit;this.s=hit.s;this.flight=null;
-      this.cut=true;this.events.push('catch')
-     }else if(this.p.y<3)this.fail('错过下层光轨 · 在青色标记处松板')
-    }
-    return
-   }
+   if(jump){this.launch();return this.fly(k.side||0)}
    this.d=Math.min(this.end,this.d+this.speed*.948*dt);
    const rail=sample(this.line,this.d,'d');
    this.s=rail.s;
    const a=sample(this.line,this.d-.5,'d'),b=sample(this.line,this.d+.5,'d');
    const yaw=Math.atan2(b.x-a.x,b.z-a.z);
-   const lift=this.air?Math.max(0,this.air*(9-14*this.air)):0;
-   if(this.air){this.air+=dt;if(this.air>.65)this.air=0}
-   const since=this.time-this.first;
-   const settle=since<.45?1.45*Math.sin(Math.PI*since/.45):0;
-   if(since>=.45&&this.events.at(-1)==='break')this.events.push('rail');
-   const angle=rail.roll+this.flip*Math.PI,offset=this.u*Math.cos(angle)-(.22+lift)*Math.sin(angle);
-   this.p={...rail,x:rail.x-offset*Math.cos(yaw),y:rail.y+settle+this.u*Math.sin(angle)+(.22+lift)*Math.cos(angle),z:rail.z+offset*Math.sin(yaw),roll:angle};
+   const angle=rail.roll+this.flip*Math.PI-this.u*1.16;
+   const offset=-.4*Math.sin(angle);
+   this.p={...rail,x:rail.x-offset*Math.cos(yaw),y:rail.y+.4*Math.cos(angle),z:rail.z+offset*Math.sin(yaw),roll:angle};
+   if(this.pull){
+    const k=Math.exp(-26*(this.time-this.pull.t));
+    for(const axis of ['x','y','z'])this.p[axis]+=this.pull[axis]*k;
+    if(k<.005)this.pull=null
+   }
    for(const h of hazards)if(old<h.s&&this.s>=h.s){
     if(!h.side&&this.flip<.9)return this.fail('撞上风轮 · 按 F 翻到轨下');
-    if(h.side&&this.u*h.side<.27&&this.flip<.85&&lift<1.1)return this.fail(h.side>0?'向右压轨避开红灯':'向左压轨避开红灯')
+    if(h.side&&this.u*h.side<.27&&this.flip<.85)return this.fail(h.side>0?'向右压轨避开红灯':'向左压轨避开红灯')
    }
    if(this.s>=length-.001){
     this.done=true;this.win=this.ghost.s<length-.01;
@@ -153,6 +186,6 @@ const LakeLine=(()=>{
   const h=hazards.find(h=>h.side&&s>h.s-16&&s<h.s+1);
   return {side:h?.side||0,flip:s>=release-56&&s<release-50,jump:s>=release+delay&&s<release+delay+1}
  }
- return {Run,pose,sample,dt,speed,length,release,exit,barriers,hazards,gaps,replay,marks}
+ return {Run,contact,previousSector,pose,sample,dt,speed,length,release,exit,barriers,hazards,gaps,replay,marks}
 })();
 if(typeof module!=='undefined')module.exports=LakeLine;
