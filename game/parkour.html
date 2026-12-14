@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>飞跃练秋湖 · Lakebound Parkour</title>
+<style>
+*{box-sizing:border-box}
+:root{--lime:#dcff46;--ink:#101e26;--glass:#0b1b26ed}
+body{margin:0;background:var(--ink);color:white;font:16px/1.5 "PingFang SC","Microsoft Yahei",sans-serif;user-select:none;overflow:hidden}
+[hidden]{display:none!important}
+#world,main,aside{position:fixed;inset:0;width:100%;height:100%}
+#world{cursor:grab}
+main{display:flex;align-items:center;background:linear-gradient(90deg,#041929ed,#041929a6 32%,transparent 73%);padding:6vw}
+section{max-width:94vw}
+.tag,small,#timer,#record,.index,button{font-weight:800;font-family:Arial,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+.tag{display:flex;align-items:center;font-size:13px;letter-spacing:3px;color:var(--lime);gap:13px}
+.tag:before{content:"";transform:skew(-22deg);width:23px;height:16px;background:repeating-linear-gradient(90deg,var(--lime) 0 5px,transparent 5px 9px)}
+h1{font-weight:1000;font-size:clamp(48px,min(8vw,13vh),140px);line-height:1.05;margin:4vh 0 2vh;letter-spacing:-.06em;transform:skew(-8deg);text-shadow:0 6px 32px #0b1b2620}
+em{color:var(--lime);font-style:normal}
+p{font-weight:600;letter-spacing:1px;margin:0 0 5vh}
+button{border:none;color:var(--ink);background:var(--lime);font-size:18px;cursor:pointer;padding:16px 27px;transform:skew(-7deg);margin-right:12px;border-radius:4px}
+button:hover{background:white}
+button span{margin-left:35px}
+#again{background:#ffffff26;color:white;border:1px solid #fff8}
+#again:hover{background:#ffffff55}
+#best{margin-top:2vh;font-size:14px;color:#e2eff6}
+footer{position:fixed;bottom:4vh;left:6vw;font-size:13px;line-height:2.3;color:#eff7fa;text-shadow:0 1px 4px #051524}
+kbd{background:#f0f7ff22;border:1px solid #fff6;border-radius:4px;font:700 12px Arial;padding:3px 6px;margin:0 6px 0 12px}
+kbd:first-child{margin-left:0}
+aside{pointer-events:none;background:linear-gradient(#08182750,transparent 22%,transparent 76%,#08182766)}
+.panel{position:absolute;top:4vh;background:var(--glass);padding:13px 22px;border-radius:8px;box-shadow:0 6px 20px #001a2822}
+#left{left:3vw;border-left:5px solid var(--lime)}
+#right{right:3vw;text-align:right}
+small{font-size:11px;color:var(--lime);letter-spacing:2px}
+#timer{font-size:clamp(26px,3vw,46px);font-style:italic;line-height:1.15}
+#record{font-size:13px;color:#cfdae2}
+#next{font-size:21px;font-weight:900}
+#progress{display:flex;gap:5px;margin-top:9px}
+i{height:5px;flex:1;background:#ffffff40;transform:skew(-20deg)}
+i.on{background:var(--lime)}
+#tip,#count,#notice{position:absolute;left:50%;transform:translateX(-50%);font-weight:800;text-align:center}
+#tip{bottom:6vh;padding:9px 19px;background:var(--glass);border-radius:6px;white-space:nowrap}
+#count{top:25%;color:var(--lime);font:italic 1000 20vh Arial;text-shadow:0 4px 32px #061825aa}
+#notice{top:6vh;color:var(--lime);text-shadow:0 2px 8px #000;font-size:23px}
+#notice:not(:empty){background:#101e26c9;padding:5px 15px;border-radius:4px}
+#loading{position:fixed;inset:0;background:var(--ink);display:grid;place-items:center;color:var(--lime);letter-spacing:3px}
+@media(max-width:800px),(max-height:530px){footer{display:none}.panel{padding:8px 12px}#notice{top:23vh}#tip{font-size:13px}}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<main id="menu">
+<section>
+<div class="tag">LAKEBOUND　/　PARKOUR</div>
+<h1 id="title">飞跃<em>练秋湖</em></h1>
+<p id="intro">双拱桥滨湖赛道　·　6 个检查点　·　个人计时赛</p>
+<button id="go">开始挑战 <span>↗</span></button><button id="again" hidden>重新开始</button>
+<div id="best"></div>
+</section>
+<footer><kbd>WASD</kbd>移动 <kbd>Shift</kbd>加速 <kbd>空格</kbd>跳跃 <kbd>C / Ctrl</kbd>滑铲<br>
+<kbd>鼠标拖动</kbd>环视 <kbd>R</kbd>回到检查点 <kbd>Esc</kbd>暂停</footer>
+</main>
+<aside id="hud" hidden>
+<div class="panel" id="left"><small>用时　/　TIME</small><div id="timer"></div><div id="record"></div></div>
+<div class="panel" id="right"><small id="stage"></small><div id="next"></div><div id="progress"></div></div>
+<div id="count"></div><div id="notice"></div><div id="tip"></div>
+</aside>
+<div id="loading">飞跃练秋湖　/　正在准备赛道</div>
+<script>window.onerror=message=>{const node=document.getElementById('loading');node.hidden=false;node.textContent='请检查浏览器 WebGL 2 支持 · '+message}</script>
+<script>/*THREE*/</script>
+<script>/*SCENE*/</script>
+</body>
+</html>

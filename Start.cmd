@@ -11,4 +11,4 @@ if exist "%LocalAppData%\Programs\Python\Python313\python.exe" (
 if errorlevel 1 goto offline
 exit /b 0
 :offline
-start "" "%~dp0Films.html"
+start "" "%~dp0Play.html"

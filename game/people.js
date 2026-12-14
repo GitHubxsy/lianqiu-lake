@@ -1058,7 +1058,7 @@ const people=(()=>{
     // Ease into equal support only after the trailing foot has landed. The
     // gait's two soft reach limits otherwise add up to a permanent squat.
     // Boarding has its own bent-knee rig for reaching the door switch.
-    const standing=hero&&!(continuous&&arrival.active)?ease(1-effort)*ease(clamp((rest-.14)/.26,0,1)):0;
+    const standing=hero?ease(1-effort)*ease(clamp((rest-.14)/.26,0,1)):0;
     let hip=.833+.005*sin(2.1*t+id)*(1-effort)-effort*(.034+(.026+.024*run)*load);
     if(walkWeight){
      const height=.5*(legTrack(rise07,cycle+.032)+legTrack(rise07,cycle+.532));
