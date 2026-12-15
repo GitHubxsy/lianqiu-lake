@@ -465,9 +465,9 @@ const people=(()=>{
  function wardrobe(r,id,seated=false){
   const hero=id===0,staff=isStaff(id),skin=warm[id%warm.length];
   const jacketOpen=!hero&&!staff&&id%2===0;
-  const coat=hero?0x28625f:staff?0x435459:jackets[id%8],pants=hero?0x35414c:trousers[id%8],collar=hero?0x343d42:0xe7e1d6;
+  const coat=hero?0xf3f6fa:staff?0x435459:jackets[id%8],pants=hero?0x121921:trousers[id%8],collar=hero?0x343d42:0xe7e1d6;
   const seam=C(coat).multiplyScalar(.49),light=C(coat).lerp(C(0xe8e0d6),.18);
-  const edges=0x263137,sole=hero?0xf3e9d4:0xd4d1c6,upper=hero?0xc6cec4:id%2?0x313337:0xb1aa95;
+  const edges=0x263137,sole=hero?0xf3e9d4:0xd4d1c6,upper=hero?0x232932:id%2?0x313337:0xb1aa95;
   const weave=hero?26:14;
   function garment(joint,key,builder){
    const o=joint.children.find(m=>m.isMesh)||new T.Mesh(undefined,cloth);
@@ -563,10 +563,9 @@ const people=(()=>{
    if(o.geometry.attributes.uv)o.material=field;
    if(hero&&!seated&&key==='coat')r.shellPose=bindShell(r,o,o.geometry.userData.regions)
   }
-  // The new field photographer wears a cropped two-tone shell over a dark
-  // ribbed base layer. Place all webbing and hardware on the folded surface.
+  // Cropped technical running shell over a ribbed base layer.
   function explorer({cut,grid,tape,stroke,egg,regions,size,project}){
-   const pine=0xf4e7d0,fern=0x173f42,dark=0x163638,leather=0xb9582d,trim=0x172a32,brass=0xeab470;
+   const pine=0xf4e7d0,fern=0x191e28,dark=0x111723,leather=0xb9582d,trim=0x172a32,brass=0xeab470;
    cut(pants,[[.047,.169,.104,-.004,.72],[.087,.165,.107,-.006,.95],[.104,.156,.108]],18,.85);
    if(detailed){
     // Tuck the upper neck into the underside of the jaw, clear of the ears.
@@ -596,12 +595,12 @@ const people=(()=>{
     grid(5,flap.length-1,(u,t,j,i)=>{
      const [x,y,z]=flap[i],p=(u-.5)*2;
      return [x+s*(.024*p+.01*(1-t)),y-.013*abs(p)-.014*p,z+.007*(1-p*p),.79+.21*sin(u*pi)]
-    },0x347a71);
+    },0x292d3a);
     stroke(0xadc8b7,flap,.002);
     const slit=[[s*.097,.246,.118],[s*.12,.21,.1],[s*.15,.148,.103],[s*.162,.13,.088]];
     stroke(0x687874,slit,.004);stroke(pine,slit.map(([x,y,z])=>[x-.005*s,y,z+.001]),.0021);
     stroke(0x8eaa98,[[s*.091,.507,.088],[s*.153,.471,.075],[s*.177,.454,.059]],.0016);
-    stroke(0x164241,[[s*.142,.454,-.137],[s*.101,.426,-.17],[s*.05,.405,-.18],[0,.402,-.184]],.0022);
+    stroke(0xff2342,[[s*.142,.454,-.137],[s*.101,.426,-.17],[s*.05,.405,-.18],[0,.402,-.184]],.0022);
     stroke(0xef9751,[[s*.094,.431,.123],[s*.145,.433,.102],[s*.186,.432,.061]],.0022);
     stroke(trim,[[s*.143,.105,.098],[s*.163,.076,.096]],.0022);
     egg(0xf1723a,s*.16,.087,.096,.006,.009,.006,6);
@@ -611,46 +610,12 @@ const people=(()=>{
    // Raised welts border the zip, instead of two painted lines on the shell.
    for(const s of [-1,1])stroke(0x245657,front.slice(0,10).map(([x,y,z])=>[x+s*.009,y,z-.002]),.0027);
    if(seated)return;
-   // Sling across the shoulder. A small camera on the chest gives a tangible
-   // reason for the game's photo mode and leaves the hands free to interact.
-   regions.strap=size();
-   const strap=[[-.123,.5,-.12],[-.128,.536,-.051],[-.122,.534,.03],[-.12,.496,.103],[-.099,.432,.126],[-.067,.372,.155],[-.013,.298,.162],[.073,.213,.134],[.139,.154,.114],[.181,.119,.068],[.185,.12,-.035],[.145,.173,-.131],[.051,.245,-.149],[-.046,.346,-.145],[-.064,.394,-.146],[-.09,.429,-.123],[-.115,.473,-.1],[-.123,.5,-.12]];
-   // Orient the strap perpendicular to the body contour at its shoulder turn.
-   grid(4,strap.length-1,(u,t,j,i)=>{
-    const [x,y,z]=strap[i],v=u-.5;
-    return [x+.044*v,y+.004*cos(pi*v)+(i<4?.006:0),z+.0028*cos(pi*v),.75+.25*sin(pi*u)]
-   },trim);
-   stroke(0x38575a,strap.map(([x,y,z],i)=>[x+.015,y+(i<4?.008:0),z+.003]),.0019);
-   stroke(0x6d827a,strap.map(([x,y,z],i)=>[x-.014,y+(i<4?.008:0),z+.003]),.0014);
-   stroke(brass,[[-.115,.418,.136],[-.076,.437,.127],[-.066,.411,.142],[-.107,.392,.153],[-.115,.418,.136]],.0028);
-   regions.camera=size();
-   // Chest-mounted compact camera and grooved lens barrel.
-   cut(0x233033,[[.237,.06,.021,.178,.68],[.241,.067,.024,.178],[.31,.067,.024,.178],[.315,.059,.02,.178]],14,.27,0);
-   cut(0xb0b5a9,[[.301,.068,.024,.179],[.314,.068,.024,.179],[.317,.064,.022,.179,.9]],14,.26,0);
-   egg(trim,.049,.318,.182,.012,.005,.012,7);
-   egg(0xd46034,-.046,.291,.203,.005,.005,.003,6);
-   const lens=[[.197,.035,trim],[.21,.036,trim],[.215,.036,0x768681],[.219,.036,0x111e24],[.231,.035,trim],[.233,.032,0x50605f],[.231,.027,0x131a24],[.227,.022,0x224259],[.225,.014,0x24303e],[.225,.001,0x15131c]];
-   grid(14,lens.length-1,(u,t,j,i)=>{const [z,r,c]=lens[i];return [.005+r*sin(2*pi*u),.273+r*cos(2*pi*u),z,1,c]},trim,true);
-   egg(0x90aaa8,-.006,.286,.229,.005,.003,.002,6);
-   // Compact ochre satchel, piping, pocket flap, clasp and pull tabs.
-   regions.bag=size();
-   const cx=.067;
-   cut(0x753c26,[[.076,.082,.029,-.155,.47,cx],[.084,.127,.066,-.161,.86,cx],[.104,.141,.074,-.167,.98,cx],[.21,.14,.074,-.163,1,cx],[.26,.132,.067,-.158,.98,cx],[.29,.114,.052,-.158,.91,cx],[.294,.064,.03,-.153,.78,cx]],18,.45,.002);
-   cut(leather,[[.09,.092,.018,-.219,.64,cx],[.097,.13,.031,-.216,.89,cx],[.13,.135,.034,-.215,1,cx],[.197,.13,.032,-.218,1,cx],[.228,.125,.027,-.22,.82,cx]],18,.39,.002);
-   project((x,y)=>[385-(x-cx)*806,464-(y-.178)*1370]);
-   cut(0xd9773d,[[.17,.105,.017,-.247,.62,cx],[.177,.128,.023,-.245,.79,cx],[.21,.139,.029,-.237,.96,cx],[.252,.139,.05,-.209,.99,cx],[.282,.131,.066,-.18,1,cx],[.299,.114,.05,-.163,.87,cx],[.303,.073,.024,-.162,.76,cx]],20,.44,.002);
-   project((x,y,z,u,t)=>[11+236*u,414-145*t]);
-   grid(6,4,(u,t)=>[cx+(.5-u)*.102,.202+.055*t,-.271+.009*t*t+.006*(u-.5)**2],0xffffff);
-   project(null);
-   for(let s of [-1,1]){
-    const x=cx+s*.093;
-    stroke(0xed9b59,[[x,.204,-.264],[x-s*.028,.193,-.27],[cx,.191,-.271]],.0016);
-    stroke(trim,[[x,.297,-.201],[x,.277,-.25],[x,.222,-.267],[x,.178,-.272],[x,.118,-.253]],.009,6);
-    stroke(0x9c502d,[[x,.21,-.265],[x,.213,-.269],[x,.221,-.27],[x,.224,-.264]],.011,5);
-    stroke(brass,[[x-.013,.189,-.278],[x+.013,.189,-.278],[x+.013,.166,-.278],[x-.013,.166,-.278],[x-.013,.189,-.278]],.0029)
+   regions.strap=regions.camera=regions.bag=size();
+   // Reflective seams on the back of the running shell.
+   for(const sign of [-1,1]){
+    stroke(0x161d2b,[[.163*sign,.403,-.119],[.122*sign,.305,-.142],[.05*sign,.215,-.158]],.023);
+    stroke(0xff223e,[[.16*sign,.403,-.139],[.12*sign,.305,-.159],[.05*sign,.215,-.172]],.009)
    }
-   stroke(0xeeae65,[[cx-.105,.153,-.251],[cx-.062,.167,-.254],[cx,.167,-.256],[cx+.062,.167,-.254],[cx+.105,.153,-.251]],.0016);
-   stroke(dark,[[cx-.037,.299,-.176],[cx-.036,.324,-.175],[cx+.032,.326,-.168],[cx+.038,.299,-.166]],.006)
   }
   r.head.position.set(0,hero?.673:.701,hero?.024:.035);
   if(hero){r.upper.scale.set(.868,1,.88);r.head.scale.set(1/.868,1,.924/.88)}

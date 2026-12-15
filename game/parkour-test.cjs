@@ -1,106 +1,53 @@
-const test=require('node:test'),assert=require('node:assert/strict');
-const L=require('./course.js');
-function simulate(input=L.replay,stop=r=>r.done){
- const r=new L.Run();
- while(!stop(r)&&!r.done&&r.time<60)r.step(input(r));
- return r
-}
-test('Recorded inputs reproduce the winning run through normal physics',()=>{
- const a=simulate(),b=simulate(r=>a.history[r.history.length]);
- assert.ok(a.win);assert.equal(a.time,b.time);
- assert.deepEqual(a.line,b.line);assert.deepEqual(a.p,b.p);
- assert.deepEqual(a.events,['break','rail','drop','catch']);
- assert.ok(L.length-a.ghost.s>0&&L.length-a.ghost.s<4)
-});
-test('First lap steering changes both the ghost and the rail',()=>{
- const stop=r=>r.rail&&r.time>r.first+1;
- const a=simulate(L.replay,stop);
- const b=simulate(r=>{
-  const k=L.replay(r);if(!r.rail&&r.s>29&&r.s<37)k.side=-1;return k
- },stop);
- assert.ok(a.rail&&b.rail);
- assert.notEqual(a.end,b.end);
- assert.notDeepEqual(L.sample(a.line,35),L.sample(b.line,35));
- assert.notDeepEqual(L.sample(a.line,1.1,'t'),L.sample(b.line,1.1,'t'));
- assert.deepEqual(a.ghost,L.sample(a.line,(a.time-a.first)*1.198+.34,'t'))
-});
-test('Missing the first turn and the first gap both fail',()=>{
- assert.match(simulate(()=>({})).reason,/挡板/);
- assert.match(simulate(r=>({...L.replay(r),jump:false})).reason,/断桥/)
-});
-test('Inversion is necessary at the fans',()=>{
- assert.match(simulate(r=>({...L.replay(r),flip:false})).reason,/风轮/)
-});
-test('Rail crossings stay locked unless the rider releases',()=>{
- const a=simulate(r=>({...L.replay(r),jump:!r.rail&&L.replay(r).jump}));
- assert.ok(!a.cut&&!a.win);assert.equal(a.s,L.length);assert.match(a.reason,/先到/)
-});
-test('Mistimed releases miss the lower rail',()=>{
- for(const delay of [-6,-5,4,6]){
-  const a=simulate(r=>L.replay(r,delay));
-  assert.match(a.reason,/错过/);assert.ok(!a.cut)
- }
-});
-test('Practice rewind preserves the recorded strand',()=>{
- const a=simulate(L.replay,r=>r.time>=32);
- const b=new L.Run();for(const k of a.history)b.step(k);
- assert.deepEqual([b.p,b.flip,b.ghost],[a.p,a.flip,a.ghost]);
- while(!b.done)b.step(L.replay(b));assert.ok(b.win)
-});
-test('Gate launch aims from either edge at the actual first-lap line',()=>{
- for(const gas of [-1,0,1])for(const side of [-1,1]){
-  const r=simulate(r=>({...L.replay(r),gas,...(r.s>L.length-25||r.rail?{side}:{})}),r=>r.events.includes('rail'));
-  assert.deepEqual(r.events,['break','rail'],gas+' / '+side)
- }
-});
-test('Contact projects to a segment and rejects a backwards approach',()=>{
- const line=[{x:20,y:1,z:2,d:10,s:10},{x:21,y:1,z:2,d:11,s:11}];
- const f={origin:0,vx:28,vz:0},p={x:20.35,y:1.1,z:2};
- assert.ok(Math.abs(L.contact(line,p,f).s-10.35)<1e-8);
- assert.equal(L.contact(line,p,{...f,vx:-28}),null);
- assert.equal(L.contact(line,p,{...f,origin:9}),null)
-});
-test('A regular rail jump can land or miss according to steering',()=>{
- const jump=side=>simulate(r=>{
-  if(!r.rail||r.s<130)return L.replay(r);
-  return {jump:true,side}
- },r=>r.events.includes('land'));
- assert.ok(jump(0).events.includes('land'));
- assert.match(jump(1).reason,/脱轨/)
-});
-test('Practice selects the last sector in the player’s own recording',()=>{
- const r=simulate(L.replay,r=>r.time>=33);
- const tick=L.previousSector(r),b=new L.Run();
- for(const k of r.history.slice(0,tick))b.step(k);
- assert.ok(b.rail&&b.flip>.9);
- assert.ok(Math.abs(b.s-(L.release-32))<.5);
- assert.deepEqual(b.line,r.line);
- for(const k of r.history.slice(tick))b.step(k);
- assert.deepEqual(b.p,r.p)
-});
-function relaxed(input){
- const r=new L.Run(true);
- while(!r.done&&r.time<60)r.step(input(r));
- return r
-}
-test('Easy mode halves speed and allows a win with steering alone',()=>{
- const r=relaxed(r=>({side:L.replay(r).side}));
- assert.equal(r.rate,.5);
- assert.ok(r.win&&!r.cut);
- assert.equal(r.penalty,0);
- assert.equal(r.seconds,2*r.time)
-});
-test('Easy mode forgives missed obstacles and lets the player finish',()=>{
- const r=relaxed(()=>({}));
- assert.equal(r.s,L.length);
- assert.equal(r.penalty,L.barriers.length+L.hazards.filter(h=>h.side).length);
- assert.equal(r.seconds,2*r.time+r.penalty);
- assert.equal(r.win,false)
-});
-test('Assisted release can catch the lower rail early or late',()=>{
- for(const offset of [-12,0,12]){
-  const r=relaxed(r=>({side:L.replay(r).side,jump:r.rail&&r.s>=L.release+offset}));
-  assert.ok(r.cut&&r.win);
-  assert.equal(r.penalty,0)
- }
-});
+// Run after python3 build.py, with Playwright and Chrome installed.
+// Inject the harness into an in-memory copy only. Exercise the actual physics loop.
+const {chromium}=require('playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:1080,height:640}});
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,220))});
+  const html=fs.readFileSync(path.join(__dirname,'dist/index.html'),'utf8').replace("resize();env(1,0);menu();requestAnimationFrame(frame)",`resize();env(1,0);menu();
+   window.test={
+    draw(i,k=1){
+     start(i,false);if(i===5)lens(.1);
+     if(i!==5){if(k>1){index=k;place(route[k-1]);for(const {o,n} of W.items)if(dist(n)<3)o.visible=false}W.pose(0,0,false,.1,false,false,false);follow();hud()}
+     W.draw(1,true)
+    },
+    movie(t){start(0,true);for(let j=0;j<t*10;j++)cinema(.1);W.draw(1,true)},
+    run(i){
+     start(i,false);keys.add('KeyW');if(i===12||i===13)keys.add('ShiftLeft');
+     let old=index,stamp=0,rides=0;
+     for(let j=0;j<350*90&&state==='run';j++){
+      if(j%99===90&&!hook&&hookable()&&target()&&dist(target())<35)action('KeyE');
+      step(1/90);
+      if(carrier)rides++;
+      if(old!==index){old=index;stamp=elapsed}
+      if(elapsed-stamp>50)break
+     }
+     return [i,index,route.length,Math.round(elapsed),rides,state==='end'&&index===route.length?'pass':[p.toArray(),target()?.name,dist(target()||p)]]
+    },
+    checks(){
+     start(8,false);action('Space');step(.1);action('Space');if(jumps!==2)throw Error('double jump');
+     action('KeyQ');if(!boost||energy>=100)throw Error('boost');
+     p.set(0,-1,-16);step(.01);if(dist(route[0])>1)throw Error('reset');
+     start(0,false);elapsed=179.999;step(.01);if(state!=='end'||elapsed!==180)throw Error('timeout');
+     start(2,false);if(!replay.length)throw Error('ghost');
+     start(3,false);for(const item of W.items){place(item.n);step(.01)}if(count!==6||state!=='end')throw Error('hunt');
+     start(1,false);photo();lens(.1);leavePhoto();pause();if(state!=='pause')throw Error('photo');
+     menu()
+    }
+   }`);
+  await page.route('http://rush.local/',r=>r.fulfill({body:html,contentType:'text/html'}));await page.goto('http://rush.local/');
+  if(process.argv.includes('--images')){
+   for(const [name,i,k] of [['bridge',0,1],['water',8,3],['roof',9,3],['train',7,2],['night',10,2],['rain',11,1],['intro',-1,11]]){
+    await page.evaluate(([i,k])=>i<0?test.movie(k):test.draw(i,k),[i,k]);await page.screenshot({path:'tmp/'+name+'.jpg',quality:92})
+   }
+  }
+  const results=await page.evaluate(()=>[0,2,4,6,7,8,9,10,11,12,13].map(i=>test.run(i)));
+  console.log(JSON.stringify(results));await page.evaluate(()=>test.checks());
+  assert.deepEqual(errors,[]);assert(results.every(r=>r[5]==='pass'));assert(results[0][4]>0);
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,8 +1,10 @@
 // Depth-based contact shading. No extra geometry pass. Keep the direct path for integrated GPUs.
+const photoLens={value:new T.Vector2(15,0)};
 const lensLinear={value:0};
 const lensCode=`
 uniform highp sampler2D viewMap,viewDepth;
-uniform vec4 optical;
+uniform vec3 rushSun;
+uniform vec4 optical; uniform vec2 photoLens;
 uniform vec2 clips;
 uniform float nightAmt, rainGloss, stormTime;
 uniform mat4 cameraWorld;
@@ -16,6 +18,15 @@ void main(){
  vec2 uv=texCoord;
  float z=cameraDepth(uv);
  vec3 c=texture2D(viewMap,uv).rgb;
+ if(photoLens.y>0.){
+  float blur=photoLens.y*min(1.,abs(z-photoLens.x)/max(z,1.));
+  for(int j=0;j<12;j++){
+   float a=float(j)*2.4;
+   vec2 q=uv+vec2(cos(a),sin(a))*optical.xy*blur*sqrt(float(j)+1.);
+   c+=texture2D(viewMap,q).rgb;
+  }
+  c/=13.;
+ }
  vec3 center=reconstruct(uv,z);
  vec3 normalV=normalize(cross(dFdx(center),dFdy(center))+vec3(.000000001));
  float obsc=0.;
@@ -87,6 +98,19 @@ void main(){
    }
   }
  }
+ // Screen-space sunlight through gaps between buildings and leaves.
+ vec3 sunV=rushSun*mat3(cameraWorld);
+ if(sunV.z<-.42 && nightAmt<.2 && rainGloss<.1){
+  vec2 source=.5-.5*sunV.xy/(sunV.z*optical.zw);
+  vec2 ray=source-uv;
+  float scatter=0.;
+  for(int i=1;i<=12;i++){
+   vec2 q=uv+ray*float(i)*.062;
+   if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
+   scatter+=smoothstep(340.,600.,cameraDepth(q));
+  }
+  c+=vec3(.006,.0044,.0027)*scatter*exp(-dot(ray,ray)*3.);
+ }
  // Diffuse highlight roll-off, slight optical falloff and a cooler sky fill.
  float l=dot(c,vec3(.2126,.7152,.0722));
  c=mix(vec3(l),c,.93+nightAmt*.06);
@@ -101,7 +125,7 @@ void main(){
 const optics=(()=>{
  let rt;
  const filter=new T.ShaderMaterial({depthWrite:false,depthTest:false,uniforms:{
-   viewDepth:{value:null},viewMap:{value:null}, clips:{value:new T.Vector2()},optical:{value:new T.Vector4()},nightAmt:worldNight,rainGloss:{value:0},stormTime:time,cameraWorld:{value:cam.matrixWorld}},
+   rushSun:sunRay,photoLens,viewDepth:{value:null},viewMap:{value:null}, clips:{value:new T.Vector2()},optical:{value:new T.Vector4()},nightAmt:worldNight,rainGloss:{value:0},stormTime:time,cameraWorld:{value:cam.matrixWorld}},
   vertexShader:`varying vec2 texCoord;void main(){texCoord=uv;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:lensCode});
  const stage=new T.Scene(),lensCam=new T.OrthographicCamera(-1,1,1,-1,0,1),plate=new T.Mesh(new T.PlaneGeometry(2,2),filter);
  stage.add(plate);plate.frustumCulled=false;
@@ -123,4 +147,3 @@ const optics=(()=>{
   renderer.render(stage,lensCam)
  }
 })();
-

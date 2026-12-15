@@ -1,63 +1,51 @@
 <!doctype html>
-<html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>练秋湖 · 逐光 | Lakebound</title>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>练秋湖疾驰 · LAKE RUSH</title><link rel="icon" href="data:,">
 <style>
-*{box-sizing:border-box}
-:root{--a:#7dfff1;--gold:#ffdb78;--ink:#071825}
-body{margin:0;overflow:hidden;background:var(--ink);color:white;font:16px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
-[hidden]{display:none!important}
-canvas,main,aside,#loading{position:fixed;inset:0;width:100%;height:100%}
-main{background:linear-gradient(90deg,#051524f7,#061827ba 32%,transparent 78%),linear-gradient(0deg,#051625bb,transparent 24%);display:flex;align-items:center;padding:5vw}
-header{font:800 14px Arial;letter-spacing:.26em;color:var(--a);display:flex;align-items:center;gap:14px}
-header:before{content:"";height:3px;width:44px;background:var(--a);box-shadow:0 0 14px #48fff7}
-h1{font-size:clamp(44px,min(8.6vw,14vh),136px);line-height:1.08;letter-spacing:-.06em;margin:3vh 0;transform:skew(-8deg)}
-em{color:var(--a);font-style:normal}
-p{margin:0 0 4vh;font-weight:600;letter-spacing:1px;max-width:450px}
-button{font:inherit;font-weight:800;cursor:pointer;padding:13px 22px;border:1px solid #fffa;background:#0b243994;color:#fff;margin:0 8px 8px 0;transform:skew(-6deg);border-radius:3px}
-#go{background:var(--a);border-color:var(--a);color:var(--ink)}
-button:hover,#go:hover{background:white;color:var(--ink)}
-small{display:block;color:var(--gold);margin:1.5vh 0;font-size:14px}
-footer{position:absolute;bottom:4vh;left:5vw;font-size:14px;line-height:2.1;text-shadow:0 1px 4px #000}
-kbd{font:800 14px Arial;color:var(--a);margin-right:5px}
-aside{pointer-events:none;background:linear-gradient(#02172e66,transparent 20%,transparent 80%,#06142688)}
-#status,#clock,#hint,#demo{position:absolute;background:#051928de;padding:10px 18px;border-left:4px solid var(--a);font-weight:700;letter-spacing:1px}
-#status{top:4vh;left:3vw}#clock{top:4vh;right:3vw;font:italic 800 26px monospace}
-#hint,#demo{left:50%;transform:translateX(-50%);white-space:nowrap;bottom:6vh;color:var(--a)}
-#demo{top:4vh;bottom:auto;font-size:14px}
-#track{height:4px;background:#ffffff66;position:absolute;top:0;width:100%}
-#track div{height:100%;background:var(--a)}
-#loading{background:var(--ink);color:var(--a);display:grid;place-items:center;letter-spacing:.15em}
-@media(max-height:590px),(max-width:760px){footer{display:none}#demo{top:auto;bottom:16vh}p{max-width:80vw}#status,#clock{font-size:14px}button{padding:10px}}
-#speed,#gap{position:absolute;bottom:5vh;color:white;font:italic 800 22px monospace;text-shadow:0 2px 6px #031222,0 0 14px #06182a}
-#speed{left:3vw}#gap{right:3vw;color:var(--gold)}
-#hud.replaying{background:none}#hud.replaying :is(#clock,#status,#speed,#gap,#track){visibility:hidden}
-#hud.replaying #demo{opacity:0;transition:opacity .4s 2s}
-@media(max-width:760px){#gap,#speed{bottom:14vh;font-size:16px}}
-#levels{display:flex;gap:6px;margin-bottom:14px}
-#levels button{font-size:15px;padding:7px 15px;margin:0;color:#fff;background:#061b28b3;border-color:#a7d9da70}
-#levels button[aria-pressed=true]{color:var(--a);border-color:var(--a);background:#123b41}
-#levels[hidden]{display:none}
-@media(max-height:700px){footer{display:none}p{margin-bottom:14px}}
-</style></head>
-<body>
-<canvas id="world"></canvas>
-<main id="menu"><section>
-<header>LAKEBOUND　/　02 LAPS</header>
-<h1 id="title">练秋湖<em>逐光</em></h1>
-<p id="description">首圈踩着悬浮板画出光轨。次圈路面消失，沿自己的轨迹超越残影。</p>
-<div id="levels" role="group" aria-label="难度">
-<button id="easy" aria-pressed="true">轻松　半速</button>
-<button id="hard" aria-pressed="false">挑战　原速</button>
-</div>
-<button id="go">开始竞速　Enter</button><button id="demoBtn">观看回放　P</button>
-<small id="tip">A / D 左右避障，断桥自动跳，碰撞加 1 秒。</small>
-</section>
-<footer><kbd>A / D</kbd> 转向　 <kbd>W / S</kbd> 加速 / 减速　 <kbd>空格</kbd> 跳跃 / 松板　 <kbd>F</kbd> 翻转<br>
-<kbd>R</kbd> 重来　 <kbd>B</kbd> 分段练习　 <kbd>K</kbd> 练习落环　 <kbd>T</kbd> 接管回放　 <kbd>Esc</kbd> 主菜单</footer>
-</main>
-<aside id="hud" hidden><div id="track"><div id="progress"></div></div><div id="status"></div><div id="clock"></div><div id="speed"></div><div id="gap"></div><div id="hint"></div><div id="demo">回放　·　按 T 接管</div></aside>
-<div id="loading">正在铺设练秋湖光轨…</div>
-<script>window.onerror=message=>{const n=document.getElementById('loading');n.hidden=false;n.textContent='请检查 WebGL 2 支持 · '+message}</script>
-<script>/*THREE*/</script><script>/*SCENE*/</script>
-</body></html>
+*{box-sizing:border-box}body{margin:0;background:#102035;color:white;font:15px/1.5 system-ui,sans-serif;overflow:hidden;user-select:none;touch-action:none;--red:#ff3645;--blue:#70fff4}
+canvas,#shade,#film{position:fixed;inset:0;width:100%;height:100%}#shade{pointer-events:none;background:linear-gradient(90deg,#041220f2,#091b3099 32%,transparent 70%),linear-gradient(0deg,#07182388,transparent 35%)}
+button,select{font:inherit;font-weight:700;cursor:pointer;color:inherit;border:1px solid #ffffff42;background:#081828c9;padding:10px 16px;border-radius:5px;backdrop-filter:blur(12px)}button:hover,select:hover,button.active{background:white;color:#0a1c2e}
+[hidden]{display:none!important}button.primary{background:var(--red);border:0;color:#fff;padding:15px 28px;font-size:17px;min-width:210px;display:flex;align-items:center;justify-content:space-between;gap:24px}button.primary:hover{background:#dc2035}
+#brand,#env,#home,#foot,#panel,#hud,#photo,#toast,#tag,#touch,#skip{position:fixed}
+#brand,#foot{left:5vw;display:flex;align-items:center;gap:14px;letter-spacing:2px;font-size:12px;font-weight:700}#brand{top:5vh}#foot{bottom:5vh;opacity:.8}
+#brand i{display:block;background:var(--red);height:22px;width:9px;transform:skew(-24deg);box-shadow:12px 0 white,24px 0 white;margin-right:25px}
+#env{right:3vw;top:4vh;display:flex;gap:6px;z-index:4}#env>*{padding:9px;font-size:13px}
+#home{left:5vw;top:50%;transform:translateY(-47%);max-width:90vw}
+h1{font:italic 1000 clamp(78px,min(11vw,15vh),172px)/.79 Arial,sans-serif;letter-spacing:-.07em;transform:skew(-4deg);margin:0 0 22px -4px;-webkit-text-stroke:.032em}h1 b{color:var(--red)}
+h2{letter-spacing:.35em;font-size:clamp(20px,3vh,32px);margin:0 0 5vh}p{margin:10px 0 18px;color:#d6e6ef;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}small{font:bold 12px/1.5 monospace;letter-spacing:2px;color:var(--blue)}
+#panel{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(590px,94vw);max-height:84dvh;overflow:auto;touch-action:pan-y;padding:26px;background:#081729f7;border:1px solid #fff3;border-radius:14px;z-index:8}
+h3{margin:5px 0 12px;font-size:26px}#options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}#options button{text-align:left;padding:12px;background:#1a3046}#options button:hover{background:#274761;color:white}#options span{display:block;color:#bdd5e6;font:12px/1.6 system-ui}#options small{display:block}
+#hud{left:3vw;top:4vh;pointer-events:none;text-shadow:0 2px 6px #051427;max-width:50vw}
+#stats,#goal,#photo,#toast,#tag,#tip{background:#081728d9;backdrop-filter:blur(8px);border-radius:6px;padding:10px 16px}
+#stats{border-left:4px solid var(--red)}#watch{font:bold italic 30px/1.1 monospace}#goal{margin-top:6px;font-weight:bold}#tip{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);white-space:nowrap;font-size:13px}
+#power{height:4px;background:#ffffff40;margin:8px 0 0}#power div{height:100%;background:var(--blue)}
+#tag,#toast{pointer-events:none;white-space:nowrap;font-weight:800;font-size:13px;transform:translate(-50%,-50%);padding:5px 10px}#tag{color:var(--blue)}#toast{left:50%;top:23%;font-size:17px;background:#c9293c}
+#film{pointer-events:none;border-block:8vh solid #041019;display:grid;place-content:center;text-align:center;text-shadow:0 4px 20px #000}#skip{right:4vw;bottom:10vh}
+#photo{left:3vw;bottom:4vh;max-width:93vw}label{display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:10px}input{accent-color:var(--red)}
+#touch{bottom:5vh;left:4vw;right:4vw;justify-content:space-between;pointer-events:none}#touch>*{pointer-events:auto}#stick{border-radius:50%;width:110px;height:110px;background:#10233877;border:1px solid #fff7;display:grid;place-items:center}#knob{width:42px;height:42px;border-radius:50%;background:#fffc}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}#actions button{padding:14px}
+@media(max-width:700px),(max-height:540px){#brand,#foot,#tip{display:none}#env{top:10px}#env>*{font-size:11px;padding:7px 4px}#hud{top:54px;max-width:68vw;font-size:12px}#watch{font-size:19px}#stats,#goal{padding:6px 10px}#home p{max-width:285px}#home button{font-size:14px;padding:10px}#panel{padding:14px}h1{font-size:min(23vw,17vh)}#home .primary{min-width:152px}#home{transform:translateY(-41%)}h2{margin-bottom:2vh}#options button{padding:8px}}
+@media(max-height:540px){#home p,#home small{display:none}#hud{top:10px;max-width:49vw}}
+#pan{margin:8px 0}@media(pointer:fine){#pan{display:none}}@media(max-height:500px){#photo p{display:none}#photo button{padding:5px 10px}}
+</style>
+<canvas id="world"></canvas><div id="shade"></div>
+<div id="brand"><i></i>上海 · 青浦　/　练秋湖研发中心</div>
+<div id="env"><select id="light" aria-label="时段"><option>清晨 06:00</option><option>晴天 12:00</option><option>黄昏 17:30</option><option>夜幕 20:00</option></select><select id="weather" aria-label="天气"><option>晴空</option><option>暴雨</option><option>薄雾</option><option>秋叶</option></select><button id="audio">声音 开</button><button id="pause" hidden>暂停</button></div>
+<section id="home"><h1>LAKE<br><b>RUSH</b></h1><h2>练秋湖疾驰</h2>
+<small>08:57:00　/　上班不迟到</small><p>距离上班还有 3 分钟，穿过练秋湖去打卡。</p>
+<div class="row"><button class="primary" id="start">开始疾驰 <b>❯❯</b></button><button id="modes">模式</button><button id="levels">关卡</button></div></section>
+<div id="foot">WASD 移动　/　拖动转向　/　空格跳跃　/　E 抓钩</div>
+<section id="panel" hidden></section>
+<div id="film" hidden></div><button id="skip" hidden>跳过片头　›</button>
+<section id="hud" hidden><div id="stats"><small id="kind"></small><div id="watch"></div><div id="score"></div><div id="power"><div></div></div></div><div id="goal"></div><div id="tip"></div></section>
+<div id="tag" hidden></div><div id="toast" hidden></div>
+<section id="photo" hidden>摄影模式 · 拖动取景<p>WASD 移动　Q / E 升降</p>
+<label>视角<input id="fov" type="range" min="18" max="94" value="57"></label>
+<label>对焦<input id="focus" type="range" min="1" max="160" value="15"></label>
+<label>景深<input id="depth" type="range" min="0" max="10" value="0"></label>
+<label>光照<input id="exposure" type="range" min="20" max="190" value="100"></label>
+<div class="row" id="pan"><button data-camera="KeyW">前</button><button data-camera="KeyS">后</button><button data-camera="KeyQ">升</button><button data-camera="KeyE">降</button></div>
+<div class="row"><button id="shoot">保存照片</button><button id="back">退出摄影</button></div></section>
+<div id="touch" class="row" hidden><div id="stick"><div id="knob"></div></div><div id="actions"><button data-k="ShiftLeft">加速</button><button data-k="KeyQ">冲刺</button><button data-k="KeyE">抓钩</button><button data-k="Space">跳跃</button></div></div>
+<script>/*THREE*/</script><script>/*SCENE*/</script></html>
