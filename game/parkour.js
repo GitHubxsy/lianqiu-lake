@@ -5,7 +5,7 @@ for(const n of npc)n.h.o.visible=false;
 (()=>{
  const L=LakeLine,vec=p=>V(p.x,p.y,p.z),aqua=0x38ffe4,gold=0xffc541,red=0xff3150,deep=0x102638;
  const road=group(scene),risk=group(scene),fans=[],blocks=[],keys=new Set();
- let r=new L.Run(),state='menu',demo=false,practice=false,last=0,acc=0,anim=0;
+ let easy=true,r=new L.Run(easy),state='menu',demo=false,practice=false,last=0,acc=0,anim=0;
  let jumpQueued=false,flipQueued=false,restart=[],cameraCut=true;
  const materials=new Map();
  function panel(g,x,y,z,w,h,d,color){
@@ -206,7 +206,16 @@ for(const n of npc)n.h.o.visible=false;
   g.gain.value=.065;g.gain.exponentialRampToValueAtTime(.0001,t+.38);
   o.connect(g).connect(c.destination);o.start();o.stop(t+.4)
  }
+ function chooseLevel(value){
+  easy=value;
+  $('easy').setAttribute('aria-pressed',String(easy));
+  $('hard').setAttribute('aria-pressed',String(!easy));
+  $('tip').textContent=easy?'A / D 左右避障，断桥自动跳，碰撞加 1 秒。':'起跑时按住 D 向右闪避，再按 A 向左。'
+ }
+ $('easy').onclick=()=>chooseLevel(true);
+ $('hard').onclick=()=>chooseLevel(false);
  function display(mode){
+  $('levels').hidden=mode!=='menu';
   state=mode;$('menu').hidden=mode==='run';$('hud').hidden=mode!=='run';
   $('demo').hidden=!demo;
   if(mode!=='run'&&audio.gain)for(const g of [audio.gain,audio.wind]){
@@ -216,14 +225,14 @@ for(const n of npc)n.h.o.visible=false;
   if(mode==='menu'){
    $('title').innerHTML='练秋湖<em>逐光</em>';
    $('description').textContent='首圈踩着悬浮板画出光轨。次圈路面消失，沿自己的轨迹超越残影。';
-   $('go').textContent='开始竞速　Enter';$('tip').textContent='起跑时按住 D 向右闪避，再按 A 向左。'
+   $('go').textContent='开始竞速　Enter';chooseLevel(easy)
   }
  }
  function begin(mode='play'){
   audioOn();
   const prior=r.history,checkpoint=L.previousSector(r);
   jumpQueued=flipQueued=false;cameraCut=true;
-  r=new L.Run();demo=mode==='demo';practice=['knot','back','retry'].includes(mode);
+  r=new L.Run(easy);demo=mode==='demo';practice=['knot','back','retry'].includes(mode);
   if(mode==='knot')while(!r.done&&(!r.rail||r.s<L.release-32))r.step(L.replay(r));
   if(mode==='back')for(const k of prior.slice(0,checkpoint))r.step(k);
   if(mode==='retry')for(const k of restart)r.step(k);
@@ -233,8 +242,8 @@ for(const n of npc)n.h.o.visible=false;
  }
  function finish(){
   display('end');chime(r.win?620:120);
-  $('title').innerHTML=r.win?'超越<em>残影</em>':'轨迹<em>中断</em>';
-  $('description').textContent=(demo?'回放':practice?'练习':'竞速')+'　·　'+r.time.toFixed(2)+' 秒　·　'+(r.win?'领先 '+(r.end-r.ghost.d).toFixed(2)+' 米':r.reason);
+  $('title').innerHTML=r.win?'超越<em>残影</em>':r.easy?'顺利<em>完赛</em>':'轨迹<em>中断</em>';
+  $('description').textContent=(demo?'回放':practice?'练习':'竞速')+'　·　'+r.seconds.toFixed(2)+' 秒'+(r.penalty?'（含罚时 '+r.penalty+' 秒）':'')+'　·　'+(r.win?'领先 '+(r.end-r.ghost.d).toFixed(2)+' 米':r.reason);
   $('tip').textContent=practice?'R 重试本段　·　Enter 完整竞速　·　Esc 主菜单':'B 回到上一段　·　K 直达落环　·　Esc 主菜单'
  }
  $('go').onclick=()=>begin(state==='end'&&practice?'retry':'play');$('demoBtn').onclick=()=>begin('demo');
@@ -246,7 +255,7 @@ for(const n of npc)n.h.o.visible=false;
    if(k==='Space')jumpQueued=true;
    if(k==='KeyF'||k==='ShiftLeft')flipQueued=true
   }
-  if(k==='Escape'){restart=[];practice=demo=false;display('menu');r=new L.Run();built=0;return}
+  if(k==='Escape'){restart=[];practice=demo=false;display('menu');r=new L.Run(easy);built=0;return}
   if(k==='KeyP')begin('demo');
   if(k==='KeyT'&&demo&&state==='run'){demo=false;practice=true;restart=r.history.slice();$('demo').hidden=true}
   if(k==='KeyR')begin(practice?'retry':'play');
@@ -265,6 +274,11 @@ for(const n of npc)n.h.o.visible=false;
  }
  function advice(){
   const s=r.s;
+  if(r.easy&&r.noticeUntil>r.time)return r.notice;
+  if(r.easy&&r.rail&&s>L.release-64&&s<L.release+12&&!r.flight){
+   if(s<L.release-13)return '前方辅助翻轨　·　准备穿环';
+   return '空格走捷径　·　也可沿原轨滑行'
+  }
   if(r.flight?.gate)return '路面消失　·　准备接轨';
   if(r.flight)return r.flight.drop?'对准下层金环':'空中微调　·　对准光轨';
   if(r.air)return '空中滑行';
@@ -275,6 +289,7 @@ for(const n of npc)n.h.o.visible=false;
   if(!r.rail&&s>L.length-26)return '穿过金门　·　准备接轨';
   if(!r.rail)for(const g of L.gaps){
    const ahead=(g-s)/r.speed;
+   if(r.easy&&ahead>0&&ahead<.95)return '前方断桥　·　可自动起跳';
    if(ahead>0&&ahead<.95)return ahead<.29?'空格　现在起跳':'前方断桥　·　准备起跳'
   }
   const b=(r.rail?L.hazards:L.barriers).find(b=>b.s>s&&b.s-s<29);
@@ -282,16 +297,16 @@ for(const n of npc)n.h.o.visible=false;
   return r.rail?'F 翻轨　·　空格跳跃':'A / D 转向　·　W 加速　·　S 减速'
  }
  function hud(){
-  $('status').textContent=(practice?'练习　':'')+(r.rail?'02　光轨追影':'01　绘制轨迹');
+  $('status').textContent=(practice?'练习　':r.easy?'轻松　':'挑战　')+(r.rail?'02　光轨追影':'01　绘制轨迹');
   const speed=r.flight?Math.hypot(r.flight.vx,r.flight.vy,r.flight.vz):r.rail?r.speed*.948:r.speed;
-  $('speed').textContent=Math.round(speed*3.6)+' km/h';
+  $('speed').textContent=Math.round(speed*r.rate*3.6)+' km/h';
   if(r.rail){
    const gap=r.d-r.ghost.d;
    $('gap').textContent=r.flight?'离轨':(gap>=0?'领先 ':'落后 ')+abs(gap).toFixed(1)+' m'
   }
   $('gap').hidden=!r.rail;
   $('hud').classList.toggle('replaying',demo);
-  $('clock').textContent=r.time.toFixed(2)+' s';
+  $('clock').textContent=r.seconds.toFixed(2)+' s';
   $('progress').style.width=((r.lap-1+r.s/L.length)*50)+'%';
   $('hint').textContent=advice();$('hint').hidden=demo
  }
@@ -369,7 +384,7 @@ for(const n of npc)n.h.o.visible=false;
  function frame(now){
   const delta=clamp((now-last)/1000,0,.15);last=now;anim+=delta;time.value=anim;
   if(state==='run'){
-   acc+=delta;
+   acc+=delta*r.rate;
    while(acc>=L.dt&&!r.done){
     const wasAir=r.air;
     r.step(demo?L.replay(r):input());acc-=L.dt;
@@ -377,7 +392,7 @@ for(const n of npc)n.h.o.visible=false;
     if(wasAir&&!r.air&&!r.rail)impact()
    }
    const soundTime=audio.ctx.currentTime;
-   audio.motor.frequency.setTargetAtTime(48+r.speed*1.9+abs(r.v)*2+(r.rail?35:0),soundTime,.05);
+   audio.motor.frequency.setTargetAtTime(48+r.speed*r.rate*1.9+abs(r.v)*2+(r.rail?35:0),soundTime,.05);
    audio.filter.frequency.setTargetAtTime(470+48*(r.speed-L.speed)+abs(r.v)*40,soundTime,.085);
    audio.wind.gain.setTargetAtTime(r.flight ? .015 :.068+.003*(r.speed-L.speed),soundTime,.04);
    audio.gain.gain.setTargetAtTime(r.flight||r.events.at(-1)==='break' ? .001 : .032,audio.ctx.currentTime,.05);

@@ -34,6 +34,11 @@ aside{pointer-events:none;background:linear-gradient(#02172e66,transparent 20%,t
 #hud.replaying{background:none}#hud.replaying :is(#clock,#status,#speed,#gap,#track){visibility:hidden}
 #hud.replaying #demo{opacity:0;transition:opacity .4s 2s}
 @media(max-width:760px){#gap,#speed{bottom:14vh;font-size:16px}}
+#levels{display:flex;gap:6px;margin-bottom:14px}
+#levels button{font-size:15px;padding:7px 15px;margin:0;color:#fff;background:#061b28b3;border-color:#a7d9da70}
+#levels button[aria-pressed=true]{color:var(--a);border-color:var(--a);background:#123b41}
+#levels[hidden]{display:none}
+@media(max-height:700px){footer{display:none}p{margin-bottom:14px}}
 </style></head>
 <body>
 <canvas id="world"></canvas>
@@ -41,8 +46,12 @@ aside{pointer-events:none;background:linear-gradient(#02172e66,transparent 20%,t
 <header>LAKEBOUND　/　02 LAPS</header>
 <h1 id="title">练秋湖<em>逐光</em></h1>
 <p id="description">首圈踩着悬浮板画出光轨。次圈路面消失，沿自己的轨迹超越残影。</p>
+<div id="levels" role="group" aria-label="难度">
+<button id="easy" aria-pressed="true">轻松　半速</button>
+<button id="hard" aria-pressed="false">挑战　原速</button>
+</div>
 <button id="go">开始竞速　Enter</button><button id="demoBtn">观看回放　P</button>
-<small id="tip">起跑时按住 D 向右闪避，再按 A 向左。</small>
+<small id="tip">A / D 左右避障，断桥自动跳，碰撞加 1 秒。</small>
 </section>
 <footer><kbd>A / D</kbd> 转向　 <kbd>W / S</kbd> 加速 / 减速　 <kbd>空格</kbd> 跳跃 / 松板　 <kbd>F</kbd> 翻转<br>
 <kbd>R</kbd> 重来　 <kbd>B</kbd> 分段练习　 <kbd>K</kbd> 练习落环　 <kbd>T</kbd> 接管回放　 <kbd>Esc</kbd> 主菜单</footer>

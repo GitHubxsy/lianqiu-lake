@@ -62,7 +62,7 @@ const LakeLine=(()=>{
    if(b.d<f.origin+6)break;
    if(Math.abs(p.x-b.x)>2.4||Math.abs(p.z-b.z)>2.4||Math.abs(p.y-b.y)>2.4)continue;
    const a=line[i-1],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
-   if(!f.gate&&f.vx*dx+f.vz*dz<horizontal*Math.hypot(dx,dz)*.96)continue;
+   if(!f.gate&&!f.guided&&f.vx*dx+f.vz*dz<horizontal*Math.hypot(dx,dz)*.96)continue;
    const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)/((b.d-a.d)**2||1),0,1);
    const gap=Math.hypot(a.x+t*dx-p.x,a.y+t*dy-p.y,a.z+t*dz-p.z);
    if(gap>=radius)continue;
@@ -78,14 +78,25 @@ const LakeLine=(()=>{
   return start
  }
  class Run{
-  constructor(){
+  constructor(easy=false){
+   // Slow the entire simulation together, preserving the length of each jump.
+   this.easy=easy;this.rate=easy ? .5 : 1;
+   this.penalty=0;this.noticeUntil=0;this.notice='';
    this.lap=1;this.s=this.u=this.v=this.time=this.air=this.flip=this.target=0;
    this.speed=speed;this.events=[];this.p={...pose(0),lean:0};this.line=[{...this.p,t:0,d:0}];
    this.history=[];this.checkpoints=[];this.sector=0;this.pull=null;this.reason='';this.done=false;this.cut=false;this.jumpHeld=this.flipHeld=false
   }
+  get seconds(){return this.time/this.rate+this.penalty}
+  assist(message,cost=0){
+   this.penalty+=cost;this.notice=message+(cost?'　+'+cost+' 秒':'');
+   this.noticeUntil=this.time+.62
+  }
   fail(reason){this.reason=reason;this.done=true}
   get rail(){return this.lap===2}
-  get ghost(){return sample(this.line,Math.min(this.first,(this.time-this.first)*1.198+.34),'t')}
+  get ghost(){
+   const elapsed=this.time-this.first+this.penalty*this.rate;
+   return sample(this.line,Math.min(this.first,elapsed*(this.easy ? .86 : 1.198)+.34),'t')
+  }
   get end(){return this.line.at(-1).d}
   launch(gate=false){
    const drop=!gate&&this.flip>.9;
@@ -96,12 +107,21 @@ const LakeLine=(()=>{
    const yaw=Math.atan2(b.x-a.x,b.z-a.z);
    this.flight={age:0,gate,drop,origin:this.d,vx:Math.sin(yaw)*pace,vz:Math.cos(yaw)*pace,
     vy:gate?8.7:drop?-3:10,roll:this.p.roll};
+   if(this.easy&&drop&&Math.abs(this.s-release)<13){
+    // Aim for the player's own lower strand, even on an early or late release.
+    const goal=sample(this.line,exit);
+    const duration=(Math.sqrt(9+68*(this.p.y-goal.y))-3)/34;
+    this.flight.vx=(goal.x-this.p.x)/duration;
+    this.flight.vz=(goal.z-this.p.z)/duration;
+    this.flight.guided=true
+   }
    this.target=0;this.pull=null;
    this.events.push(gate?'break':drop?'drop':'jump')
   }
   fly(side){
    const f=this.flight;
    f.age+=dt;
+   if(f.guided)side=0;
    const yaw=Math.atan2(f.vx,f.vz);
    f.vx-=Math.cos(yaw)*side*(f.gate?2:13)*dt;
    f.vz+=Math.sin(yaw)*side*(f.gate?2:13)*dt;
@@ -109,7 +129,11 @@ const LakeLine=(()=>{
    const p=this.p;
    this.p={x:p.x+f.vx*dt,y:p.y+f.vy*dt,z:p.z+f.vz*dt,roll:f.roll*(1-clamp(f.age/.77,0,1)),s:this.s};
    if(f.vy<0&&f.age>.32){
-    const hit=contact(this.line,this.p,f);
+    let hit=contact(this.line,this.p,f);
+    if(this.easy&&!hit&&(f.age>(f.drop?1:.66)||this.p.y<.65)){
+     hit=sample(this.line,f.guided?exit:Math.min(length-.5,this.s+16));
+     this.assist('已帮你接回光轨',1)
+    }
     if(hit){
      this.pull={x:this.p.x-hit.x,y:this.p.y-hit.y-.4,z:this.p.z-hit.z,t:this.time};
      this.d=hit.d;this.s=hit.s;this.flight=null;this.flip=this.target=this.u=this.v=0;
@@ -132,17 +156,28 @@ const LakeLine=(()=>{
    this.time=this.history.length*dt;
    this.speed+=(speed*(1+.12*(k.gas||0))-this.speed)*dt*4;
    const goal=(k.side||0)*(this.rail ? .66 : 2.1);
-   this.v+=((goal-this.u)*105-this.v*17)*dt;
+   const response=this.easy?1.55:1;
+   this.v+=((goal-this.u)*105*response-this.v*17)*dt*response;
    this.u+=this.v*dt;
    const old=this.s;
    if(!this.rail){
     this.s=Math.min(length,this.s+this.speed*dt);
     if(jump&&!this.air)this.air=dt;
-    const lift=this.air?Math.max(0,this.air*(10.5-15*this.air)):0;
+    let lift=this.air?Math.max(0,this.air*(10.5-15*this.air)):0;
     if(this.air){this.air+=dt;if(this.air>.7)this.air=0}
+    if(this.easy)for(const edge of gaps){
+     const phase=(this.s-edge+5)/21;
+     if(phase>=0&&phase<1){
+      if(old<edge-5&&!this.air)this.assist('辅助起跳');
+      lift=Math.max(lift,1.65*Math.sin(Math.PI*phase))
+     }
+    }
     this.p={...pose(this.s,this.u,lift),lean:clamp(this.v*.03+this.u*.092,-.43,.43)};
     for(const g of gaps)if(this.s>=g&&this.s<g+11&&lift<.08)return this.fail('断桥失足 · 在金色箭头尽头起跳');
-    for(const b of barriers)if(old<b.s&&this.s>=b.s&&this.u*b.side<.92)return this.fail(b.side>0?'撞上挡板 · 向右避让':'撞上挡板 · 向左避让');
+    for(const b of barriers)if(old<b.s&&this.s>=b.s&&this.u*b.side<(this.easy ? .55 : .92)){
+     if(this.easy)this.assist('擦碰挡板',1);
+     else return this.fail(b.side>0?'撞上挡板 · 向右避让':'撞上挡板 · 向左避让');
+    }
     this.line.push({...this.p,t:this.time,d:this.end+dist(this.p,this.line.at(-1))});
     if(this.s===length){
      this.first=this.time;this.lap=2;this.s=this.d=this.u=this.v=0;
@@ -152,6 +187,10 @@ const LakeLine=(()=>{
    }
    if(this.flight)return this.fly(k.side||0);
    if(flip)this.target=1-this.target;
+   if(this.easy&&this.s>release-51&&this.s<release-16&&this.target===0){
+    this.target=1;this.assist('辅助翻轨')
+   }
+   if(this.easy&&this.s>release+12&&this.s<release+13)this.target=0;
    this.flip+=clamp(this.target-this.flip,-dt*3.7,dt*3.7);
    if(jump){this.launch();return this.fly(k.side||0)}
    this.d=Math.min(this.end,this.d+this.speed*.948*dt);
@@ -168,12 +207,16 @@ const LakeLine=(()=>{
     if(k<.005)this.pull=null
    }
    for(const h of hazards)if(old<h.s&&this.s>=h.s){
+    if(this.easy){
+     if(h.side&&this.u*h.side<.14&&this.flip<.85)this.assist('擦碰红灯',1);
+     continue
+    }
     if(!h.side&&this.flip<.9)return this.fail('撞上风轮 · 按 F 翻到轨下');
     if(h.side&&this.u*h.side<.27&&this.flip<.85)return this.fail(h.side>0?'向右压轨避开红灯':'向左压轨避开红灯')
    }
    if(this.s>=length-.001){
     this.done=true;this.win=this.ghost.s<length-.01;
-    if(!this.win)this.reason='残影先到 · 试试西岸落环捷径'
+    if(!this.win)this.reason=this.easy?'已完赛 · 少碰挡板就有机会超越残影':'残影先到 · 试试西岸落环捷径'
    }
   }
  }

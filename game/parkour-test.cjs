@@ -78,3 +78,29 @@ test('Practice selects the last sector in the player’s own recording',()=>{
  for(const k of r.history.slice(tick))b.step(k);
  assert.deepEqual(b.p,r.p)
 });
+function relaxed(input){
+ const r=new L.Run(true);
+ while(!r.done&&r.time<60)r.step(input(r));
+ return r
+}
+test('Easy mode halves speed and allows a win with steering alone',()=>{
+ const r=relaxed(r=>({side:L.replay(r).side}));
+ assert.equal(r.rate,.5);
+ assert.ok(r.win&&!r.cut);
+ assert.equal(r.penalty,0);
+ assert.equal(r.seconds,2*r.time)
+});
+test('Easy mode forgives missed obstacles and lets the player finish',()=>{
+ const r=relaxed(()=>({}));
+ assert.equal(r.s,L.length);
+ assert.equal(r.penalty,L.barriers.length+L.hazards.filter(h=>h.side).length);
+ assert.equal(r.seconds,2*r.time+r.penalty);
+ assert.equal(r.win,false)
+});
+test('Assisted release can catch the lower rail early or late',()=>{
+ for(const offset of [-12,0,12]){
+  const r=relaxed(r=>({side:L.replay(r).side,jump:r.rail&&r.s>=L.release+offset}));
+  assert.ok(r.cut&&r.win);
+  assert.equal(r.penalty,0)
+ }
+});
