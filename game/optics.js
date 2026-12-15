@@ -1,9 +1,10 @@
 // Depth-based contact shading. No extra geometry pass. Keep the direct path for integrated GPUs.
+const rushFX={value:new T.Vector2()};
 const photoLens={value:new T.Vector2(15,0)};
 const lensLinear={value:0};
 const lensCode=`
 uniform highp sampler2D viewMap,viewDepth;
-uniform vec3 rushSun;
+uniform vec3 rushSun;uniform vec2 rushFX;
 uniform vec4 optical; uniform vec2 photoLens;
 uniform vec2 clips;
 uniform float nightAmt, rainGloss, stormTime;
@@ -18,6 +19,22 @@ void main(){
  vec2 uv=texCoord;
  float z=cameraDepth(uv);
  vec3 c=texture2D(viewMap,uv).rgb;
+ // Peripheral flow leaves the runner, gates and centre sightline sharp.
+ if(rushFX.x>.01){
+  vec2 dir=uv-vec2(.5,.55);
+  float radius=length(dir);
+  float edge=smoothstep(.29,.67,radius);
+  vec3 smear=vec3(0.);
+  for(int i=1;i<=5;i++)smear+=texture2D(viewMap,uv-dir*float(i)*.009*edge*rushFX.x).rgb;
+  c=mix(c,smear*.2,edge*.76*rushFX.x);
+  float polar=atan(dir.y,dir.x)*74.;
+  float seed=fract(sin(floor(polar)*12.9898)*43758.55);
+  float pulse=fract(radius*1.84-stormTime*(1.65+seed)+seed*6.);
+  float streak=pow(1.-abs(2.*fract(polar)-1.),9.)*smoothstep(.75,1.,seed);
+  float shine=edge*streak*smoothstep(.24,.97,pulse)*rushFX.x;
+  c+=shine*mix(vec3(.74,.91,1.),vec3(1.,.13,.055),rushFX.y);
+  c+=edge*edge*rushFX.y*vec3(.17,.008,.001);
+ }
  if(photoLens.y>0.){
   float blur=photoLens.y*min(1.,abs(z-photoLens.x)/max(z,1.));
   for(int j=0;j<12;j++){
@@ -125,7 +142,7 @@ void main(){
 const optics=(()=>{
  let rt;
  const filter=new T.ShaderMaterial({depthWrite:false,depthTest:false,uniforms:{
-   rushSun:sunRay,photoLens,viewDepth:{value:null},viewMap:{value:null}, clips:{value:new T.Vector2()},optical:{value:new T.Vector4()},nightAmt:worldNight,rainGloss:{value:0},stormTime:time,cameraWorld:{value:cam.matrixWorld}},
+   rushFX,rushSun:sunRay,photoLens,viewDepth:{value:null},viewMap:{value:null}, clips:{value:new T.Vector2()},optical:{value:new T.Vector4()},nightAmt:worldNight,rainGloss:{value:0},stormTime:time,cameraWorld:{value:cam.matrixWorld}},
   vertexShader:`varying vec2 texCoord;void main(){texCoord=uv;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:lensCode});
  const stage=new T.Scene(),lensCam=new T.OrthographicCamera(-1,1,1,-1,0,1),plate=new T.Mesh(new T.PlaneGeometry(2,2),filter);
  stage.add(plate);plate.frustumCulled=false;

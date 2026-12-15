@@ -28,6 +28,12 @@ h3{margin:5px 0 12px;font-size:26px}#options{display:grid;grid-template-columns:
 @media(max-width:700px),(max-height:540px){#brand,#foot,#tip{display:none}#env{top:10px}#env>*{font-size:11px;padding:7px 4px}#hud{top:54px;max-width:68vw;font-size:12px}#watch{font-size:19px}#stats,#goal{padding:6px 10px}#home p{max-width:285px}#home button{font-size:14px;padding:10px}#panel{padding:14px}h1{font-size:min(23vw,17vh)}#home .primary{min-width:152px}#home{transform:translateY(-41%)}h2{margin-bottom:2vh}#options button{padding:8px}}
 @media(max-height:540px){#home p,#home small{display:none}#hud{top:10px;max-width:49vw}}
 #pan{margin:8px 0}@media(pointer:fine){#pan{display:none}}@media(max-height:500px){#photo p{display:none}#photo button{padding:5px 10px}}
+#velocity{position:fixed;bottom:5vh;right:4vw;font:italic 900 42px/1 Arial;text-align:right;letter-spacing:-2px;transform:skew(-4deg);text-shadow:0 2px 9px #041325}
+#velocity span{font:italic bold 12px Arial;letter-spacing:1px;margin-left:6px}
+#velocity i{display:block;margin-top:6px;height:6px;width:132px;background:repeating-linear-gradient(105deg,transparent 0 2px,#111a 2px 4px,transparent 4px 11px),linear-gradient(90deg,var(--blue),var(--red) var(--speed),#ffffff45 var(--speed))}
+#velocity.hot span{color:#ff5965}#velocity.hot b{color:#fff;text-shadow:0 0 14px #ff2444}
+@media(pointer:coarse),(max-width:700px){#velocity{top:19vh;right:4vw;font-size:26px;bottom:auto}#velocity i{width:86px}#velocity span{font-size:9px}}
+@media(max-height:480px){#velocity{top:15vh;font-size:23px}}
 </style>
 <canvas id="world"></canvas><div id="shade"></div>
 <div id="brand"><i></i>上海 · 青浦　/　练秋湖研发中心</div>
@@ -38,7 +44,7 @@ h3{margin:5px 0 12px;font-size:26px}#options{display:grid;grid-template-columns:
 <div id="foot">WASD 移动　/　拖动转向　/　空格跳跃　/　E 抓钩</div>
 <section id="panel" hidden></section>
 <div id="film" hidden></div><button id="skip" hidden>跳过片头　›</button>
-<section id="hud" hidden><div id="stats"><small id="kind"></small><div id="watch"></div><div id="score"></div><div id="power"><div></div></div></div><div id="goal"></div><div id="tip"></div></section>
+<section id="hud" hidden><div id="stats"><small id="kind"></small><div id="watch"></div><div id="score"></div><div id="power"><div></div></div></div><div id="goal"></div><div id="tip"></div><div id="velocity" hidden><b id="kmh"></b><span>KM/H</span><i></i></div></section>
 <div id="tag" hidden></div><div id="toast" hidden></div>
 <section id="photo" hidden>摄影模式 · 拖动取景<p>WASD 移动　Q / E 升降</p>
 <label>视角<input id="fov" type="range" min="18" max="94" value="57"></label>

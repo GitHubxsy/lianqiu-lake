@@ -1008,8 +1008,9 @@ const people=(()=>{
    // Cadence in steps/s. Lengthen the stride first, then introduce flight.
    const reach=effort*(.373+.022*quick-.041*run+.014*(1-run))*(hero?1:1+.038*sin(2.27*id));
    const steps=1.97+.38*quick+.19*max(0,speed-1.9);
-   const duty=clamp(steps*reach/max(.01,speed),.166,.595);
+   const duty=clamp(steps*reach/max(.01,speed),hero?.132:.166,.595);
    if(tracking&&moving&&reach>.004)cycle=(cycle+displacement*duty/(2*reach))%1;
+   if(hero)r.cycle=cycle;
    previous(mounted?phase:cycle*2*pi,speed,jump,mounted);
    const blink=(t+id*.873+.167*sin(.812*t+id))%duration;
    const close=clamp((blink-.048)/.065,0,1)*clamp((.243-blink)/.106,0,1);

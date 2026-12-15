@@ -28,6 +28,68 @@
   o.connect(g).connect(ctx.destination);o.start();o.stop(t+duration)
  }
  function unlock(){if(!ctx&&window.AudioContext)ctx=new AudioContext();ctx?.resume()}
+ // Drive audio, camera and animation from the same measured motion.
+ const gentle=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let wind,noiseBuffer,pace=0,surge=0,bank=0,drop=0,landing=0,lastHeading=0,travelled=0;
+ function airSound(amount){
+  if(!ctx)return;
+  if(!wind){
+   noiseBuffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+   const data=noiseBuffer.getChannelData(0);
+   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+   source.buffer=noiseBuffer;source.loop=true;filter.type='bandpass';filter.Q.value=.7;gain.gain.value=0;
+   source.connect(filter).connect(gain).connect(ctx.destination);source.start();wind={filter,gain}
+  }
+  wind.gain.gain.setTargetAtTime(sound?.13*amount**1.6:0,ctx.currentTime,.055);
+  wind.filter.frequency.setTargetAtTime(230+920*amount,ctx.currentTime,.075)
+ }
+ function stepSound(weight,cutoff,duration){
+  if(!ctx||!sound||!noiseBuffer)return;
+  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),t=ctx.currentTime;
+  src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.value=cutoff;
+  filter.frequency.exponentialRampToValueAtTime(100,t+duration);
+  gain.gain.setValueAtTime(weight,t);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  src.connect(filter).connect(gain).connect(ctx.destination);src.start(t,Math.random(),duration)
+ }
+ function resetMotion(){
+  W.resetRunner();pace=surge=bank=drop=landing=travelled=0;lastHeading=person.rotation.y;
+  rushFX.value.set(0,0);fov(57)
+ }
+ function animate(dt){
+  const speed=Math.hypot(v.x,v.z),actual=dt>0?travelled/dt:0;
+  travelled=0;
+  const rapid=boost>0||!!hook;
+  const blend=(rate)=>1-Math.exp(-rate*dt);
+  const turn=clamp(angle(person.rotation.y-lastHeading)/max(.001,dt*5),-1,1);
+  lastHeading=person.rotation.y;
+  bank+=(turn-bank)*blend(9);
+  const desired=rapid?1:clamp(speed/12,0,.8);
+  surge+=(desired-surge)*blend(desired>surge?14:6);
+  pace+=(min(40,actual)-pace)*blend(13);
+  const rail=grounded&&abs(p.z-58)<.9&&abs(p.x)<10&&abs(p.y-3.9)<.25;
+  const step=W.pose(speed,phase,!grounded,dt,rapid,false,wall>0,{
+   rise:v.y,pull:hook?1:0,dash:boost>0?1:0,turn:bank,landing,rail
+  });
+  if(hook){
+   const hand=avatar.armature.joints[0].fore.localToWorld(V(0,-.22,0));
+   const anchor=vec(hook.n).add(V(0,2,0));
+   rope.position.lerpVectors(hand,anchor,.5);rope.scale.y=hand.distanceTo(anchor);
+   rope.quaternion.setFromUnitVectors(unit,anchor.sub(hand).normalize())
+  }
+  const rush=clamp((surge-.28)/.72,0,1);
+  rushFX.value.set(gentle?0:rush,boost>0?rush:0);
+  airSound(surge);
+  if(landing){
+   drop=landing;stepSound(.55*landing,1550,.24);note(76,.17,.08*landing)
+  }else if(step&&!rail)stepSound(.19,carrier?2850:1150,.115);
+  landing=0;drop*=Math.exp(-dt*11);
+  fov(57+(gentle?3:16)*surge);
+  visible('velocity',pace>.9);
+  $('kmh').textContent=Math.round(pace*3.6);
+  $('velocity').classList.toggle('hot',rapid||pace>7);
+  $('velocity').style.setProperty('--speed',clamp(100*pace/16,1,100)+'%')
+ }
  function message(s){$('toast').textContent=s;toastTime=1.35;visible('toast',true)}
  function move(){
   combo=elapsed-lastMove<3?combo+1:1;lastMove=elapsed;
@@ -39,6 +101,9 @@
  $('light').onchange=$('weather').onchange=()=>{chosen=state==='menu';env($('light').selectedIndex,$('weather').selectedIndex)};
  $('audio').onclick=()=>{sound=!sound;unlock();note();$('audio').textContent=sound?'声音 开':'静音'};
  function change(s){
+  if(s!=='run'){
+   rushFX.value.set(0,0);airSound(0);W.resetRunner()
+  }
   state=s;keys.clear();joystick=[0,0];$('knob').style.transform='';
   for(const id of ['home','foot','brand'])visible(id,s==='menu');
   visible('shade',['menu','pause','end','list'].includes(s));
@@ -68,7 +133,7 @@
  function aim(){if(target())yaw=bearing(target());person.rotation.y=yaw;manual=0}
  function place(n){
   p.copy(vec(n));v.set(0,0,0);grounded=true;jumps=boost=wall=0;hook=null;carrier=n.car!=null?n:null;rope.visible=false;
-  aim()
+  aim();resetMotion()
  }
  function start(i,film=i===0){
   unlock();mode=i;game=M.modes[i];route=game.route;index=1;energy=100;
@@ -122,11 +187,11 @@
    jumps++;v.y=9.6;grounded=false;coyote=0;carrier=null;wall=0;move();note(380+jumps*120)
   }
   if(k==='KeyQ'&&energy>=22&&boost<=0){
-   boost=.36;if(mode!==4)energy-=22;v.y=max(v.y,2);grounded=false;carrier=null;move();note(220)
+   boost=.36;stepSound(.42,3600,.48);if(mode!==4)energy-=22;v.y=max(v.y,2);grounded=false;carrier=null;move();note(220)
   }
   if(k==='KeyE'){
    const n=hookable();if(!n){message('面向近处的高台或车顶');return}
-   hook={n,from:p.clone(),t:0,duration:clamp(p.distanceTo(vec(n))/21,.54,1.65)};
+   stepSound(.34,4250,.38);hook={n,from:p.clone(),t:0,duration:clamp(p.distanceTo(vec(n))/21,.54,1.65)};
    carrier=null;grounded=false;v.set(0,0,0);person.rotation.y=bearing(n);move();note(740)
   }
  }
@@ -190,9 +255,7 @@
   const travel=climb>4?u*u:climb< -4?1-(1-u)**2:u;
   p.lerpVectors(h.from,end,travel);
   p.y=h.from.y+climb*(climb>4?1-(1-u)**4:climb< -4?u**4:u)+sin(pi*u)*3;
-  const anchor=end.clone().add(V(0,2,0)),hand=p.clone().add(V(0,1.25,0));
-  rope.visible=true;rope.position.lerpVectors(hand,anchor,.5);rope.scale.y=hand.distanceTo(anchor);
-  rope.quaternion.setFromUnitVectors(unit,anchor.sub(hand).normalize());
+  rope.visible=true;
   if(u===1){hook=null;rope.visible=false;grounded=true;carrier=W.cars.includes(n)?n:null;jumps=0}
  }
  function step(dt){
@@ -200,7 +263,11 @@
   if(game.limit&&elapsed>=game.limit){elapsed=game.limit;finish(false);return}
   const trainIndex=route.indexOf(M.train);
   W.ride(dt,trainIndex<0?0:index<=trainIndex?1:index<=trainIndex+2?2:0);
+  const oldX=p.x,oldZ=p.z,wasGrounded=grounded,fall=v.y,pulling=!!hook;
   if(hook)fly(dt);else walk(dt);
+  const distance=Math.hypot(p.x-oldX,p.z-oldZ);
+  if(distance<2)travelled+=distance;
+  if(!wasGrounded&&grounded)landing=pulling?.84:clamp(-fall/10,.2,1);
   if(mode===2&&record.length<12000&&elapsed>=record.length*.1)record.push([p.x,p.y,p.z,person.rotation.y,phase,grounded?0:1].map(n=>+n.toFixed(3)));
   for(const {o,n,i} of W.items)if(o.visible&&dist(n)<2.65&&abs(n.y-p.y)<2.45){
    o.visible=false;count++;energy=100;note(988);message(mode===3?n.name:M.names[i]);
@@ -210,14 +277,27 @@
   if(!hook&&n&&dist(n)<(n.car!=null?1.65:2.18)&&abs(p.y-n.y)<1.65&&(n.car==null||carrier===n)){
    index++;note(625);
    if(!target()){finish(true);return}
-   if(assist){manual=0;v.x*=.2;v.z*=.2}
+   if(assist){
+    manual=0;
+    // Carry speed through aligned checkpoints. Brake only into sharp turns.
+    const alignment=cos(angle(bearing(target())-Math.atan2(v.x,v.z)));
+    const carry=.2+.8*clamp(alignment,0,1);
+    v.x*=carry;v.z*=carry
+   }
   }
  }
  function follow(){
   const dir=V(sin(yaw),0,cos(yaw)),look=p.clone().add(V(0,1.27,0));
-  const reach=clamp(6.25/cam.aspect**.24,4.95,7.5),lift=hook?1:0;
+  const dynamic=gentle?0:surge;
+  const reach=clamp(5.45/cam.aspect**.24,4.4,7.1)-.96*dynamic;
+  const lift=hook?.65:0;
+  if(!gentle){
+   // Allow a little vertical travel in frame instead of welding the
+   // camera to the runner's centre throughout takeoff and touchdown.
+   look.y-=.16*drop+clamp(v.y*.027,-.18,.22)
+  }
   const arch=abs(p.z+50.88)<2&&abs(p.x)<23;
-  const tilt=arch?max(pitch,.94):pitch;
+  const tilt=arch?max(pitch,.94):pitch-.135*dynamic;
   const end=look.clone().addScaledVector(dir,-reach*cos(tilt));end.y+=reach*sin(tilt)+.64+lift;
   if(arch)end.z+=2.8;
   // Shorten the boom if a campus building would hide the runner.
@@ -228,7 +308,9 @@
    }
   }
   cam.position.copy(end);cam.position.y=max(cam.position.y,1.1);
-  cam.lookAt(look.addScaledVector(dir,1.64));cam.updateMatrixWorld()
+  cam.lookAt(look.addScaledVector(dir,1.32+dynamic*.55));
+  if(!gentle)cam.rotateZ(-bank*.047);
+  cam.updateMatrixWorld()
  }
  function hud(){
   const n=target(),t=game.limit?Math.ceil(game.limit-elapsed):elapsed;
@@ -382,7 +464,7 @@
    for(let left=dt;left>0&&state==='run';left-=1/90)step(min(left,1/90));
    if(state==='run'){
     if(assist&&target()&&!manual&&!hook&&!axes().some(Boolean))yaw=blend(yaw,bearing(target()),1-Math.exp(-dt*3.5));
-    W.pose(Math.hypot(v.x,v.z),phase,!grounded,dt,boost>0||!!hook,false,wall>0);follow();hud()
+    animate(dt);follow();hud()
    }
   }
   if((toastTime-=dt)<=0)visible('toast',false);

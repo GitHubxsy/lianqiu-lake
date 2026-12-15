@@ -63,25 +63,117 @@ const RushWorld=(()=>{
    o.visible=true;o.position.copy(vector(n));items.push({n,o,i})
   }
  }
- const rig=avatar.armature,scarf=[],trail=[];
- for(let i=0;i<9;i++)scarf.push(part(rig.upper,0,.55,-.16,.113,.025,.115,red));
+ const rig=avatar.armature,scarf=[];
+ for(let i=0;i<14;i++)scarf.push(part(rig.upper,0,.55,-.16,.119-i*.002,.021,.092,red));
+ // Keep a short world-space history of each wrist. Quads taper and fade
+ // toward the oldest sample, so the light follows turns and arm swings.
+ function streak(j){
+  const len=16,points=[],geo=new T.BufferGeometry(),coords=new T.BufferAttribute(new Float32Array(6*len),3);
+  const indices=[],colors=[];
+  for(let i=0;i<len;i++){
+   const t=1-i/(len-1);
+   colors.push(t,.025*t,.068*t,t,.12*t*t,.08*t);
+   const k=2*i;if(i)indices.push(k-2,k-1,k,k,k-1,k+1)
+  }
+  geo.setAttribute('position',coords);geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);
+  const strip=mesh(scene,geo,basic(0xffffff,{side:T.DoubleSide,vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
+  strip.frustumCulled=false;strip.visible=false;
+  return (dt,amount)=>{
+   strip.visible=amount>.04&&person.visible;
+   if(!strip.visible){points.length=0;return}
+   const hand=j.fore.localToWorld(V(0,-.21,0));
+   if(points.length&&hand.distanceTo(points[0].p)>5)points.length=0;
+   for(const a of points)a.age+=dt;
+   points.unshift({p:hand,age:0});if(points.length>len)points.pop();
+   strip.material.opacity=amount;
+   for(let i=0;i<len;i++){
+    const {p,age}=points[min(i,points.length-1)],width=.057*max(0,1-age/.19)*(1-i/len);
+    const side=width*.56*cos(person.rotation.y);
+    coords.setXYZ(i*2,p.x-side,p.y-width,p.z);coords.setXYZ(i*2+1,p.x+side,p.y+width,p.z)
+   }
+   coords.needsUpdate=true
+  }
+ }
+ const trails=rig.joints.map(streak);
  for(const j of rig.joints){
   part(j.foot,0,-.058,.07,.135,.034,.28,red);
   part(j.foot,0,-.02,-.043,.137,.063,.079,chrome);
-  part(j.fore,0,-.21,0,.1,.027,.108,red);
-  for(let i=0;i<5;i++)trail.push(part(person,j.sign*.2,.77,-.4-i*.47,.04,.065,.54,basic(0xff1430,{transparent:true,opacity:.76-.12*i})))
+  part(j.fore,0,-.21,0,.1,.027,.108,red)
  }
  const wrist=rig.joints[0];part(wrist.fore,0,-.22,.05,.096,.084,.026,cyan);
- function pose(speed,phase,air,dt,boost,watch,wall){
-  avatar.pose(phase,min(speed,5.6),air,false,dt);feet.visible=!air;
+ const joints=[rig.upper,rig.head,...rig.joints.flatMap(j=>[j.leg,j.calf,j.foot,j.arm,j.fore])];
+ const lastPose=joints.map(j=>j.quaternion.clone());
+ let airborne=false,lead=1,recovery=0,flow=0,impact=0,flare=0,previousCycle=0;
+ function resetRunner(){
+  airborne=false;recovery=flow=impact=flare=previousCycle=0;
+  for(const fn of trails)fn(0,0)
+ }
+ function pose(speed,phase,air,dt,boost,watch,wall,m={}){
+  const {rise=0,pull=0,dash=0,turn=0,landing=0,rail=false}=m;
+  const sprint=clamp((speed-4)/4.8,0,1);
+  const strike=landing>0||airborne&&!air;
+  if(air&&!airborne){
+   // Continue with the knee that was already travelling forward.
+   lead=rig.joints.reduce((a,b)=>a.leg.rotation.x<b.leg.rotation.x?a:b).sign
+  }
+  if(strike){impact=landing||.6;recovery=.16}
+  avatar.pose(phase,min(speed,9.2),air,false,dt);
+  feet.visible=!air;
+  const compression=impact*sin(pi*clamp(1-recovery/.16,0,1));
+  const step=!air&&!airborne&&speed>1&&Math.floor(previousCycle*2)!==Math.floor(rig.cycle*2);
+  previousCycle=rig.cycle;
+  if(air){
+   const up=clamp(.5+rise/18,0,1);
+   rig.upper.rotation.set(.18+.14*up+.46*dash+.18*pull,-lead*.17,.07*lead);
+   rig.head.rotation.x=-.68*rig.upper.rotation.x;
+   for(const j of rig.joints){
+    const front=j.sign===lead;
+    const knee=front?-.46-.84*up-.35*pull:.22-.38*up;
+    j.leg.rotation.set(knee,0,j.sign*(.075+.1*pull));
+    j.calf.rotation.set(front?.68+.48*up:1.05+.48*up,0,0);
+    j.foot.rotation.set(.32-.68*(knee+j.calf.rotation.x),.06*j.sign,0);
+    j.arm.rotation.set(front?.61+.47*up:-.18-.8*up,0,j.sign*(.29+.56*(1-up)));
+    j.fore.rotation.set(-.56-.5*up,.1*j.sign,-.09*j.sign);
+    if(dash){
+     j.arm.rotation.x=front?.89:-1.45;
+     j.fore.rotation.x=front?-.53:-1.04;
+     j.arm.rotation.z=j.sign*.24
+    }
+    if(pull&&j===wrist){
+     j.arm.rotation.set(-1.79-.37*pull,0,-.14);j.fore.rotation.set(-.17,0,0)
+    }
+   }
+  }else{
+   rig.upper.rotation.x+=.105*sprint+.24*compression+.18*dash;
+   rig.head.rotation.x-=.078*sprint+.14*compression+.16*dash;
+   rig.pelvis.position.y-=.105*compression;
+   for(const j of rig.joints){
+    j.arm.rotation.z+=j.sign*(.09*sprint+.24*compression);
+    j.arm.rotation.x+=.13*sprint;
+    j.leg.rotation.x-=.33*compression;j.calf.rotation.x+=.66*compression;j.foot.rotation.x-=.33*compression;
+    if(rail){j.arm.rotation.z=j.sign*1.14;j.fore.rotation.x=-.35}
+   }
+  }
   if(watch){wrist.arm.rotation.set(-1.28,0,-.35*wrist.sign);wrist.fore.rotation.set(-1.4,0,-.88*wrist.sign);rig.head.rotation.x=.43}
-  if(wall)rig.upper.rotation.z=.28;
+  if(wall)rig.upper.rotation.z=.32;
+  // Blend into and out of flight, without low-pass filtering planted feet.
+  const blend=air?1-Math.exp(-dt*23):recovery>0?1-Math.exp(-dt*34):1;
+  joints.forEach((j,i)=>{lastPose[i].slerp(j.quaternion,blend);j.quaternion.copy(lastPose[i])});
+  airborne=air;recovery=max(0,recovery-dt);avatar.refitPose?.();
+  flow+=(clamp((boost?12:speed)/8,0,1)-flow)*(1-Math.exp(-dt*9));
+  // Undo the torso's lean. Air drag aligns the scarf with the run,
+  // not the changing pitch of the shoulder joint.
+  const tail=V(0,.54,-.155);
+  const toLocal=rig.upper.quaternion.clone().invert().multiply(rig.pelvis.quaternion.clone().invert());
   scarf.forEach((a,i)=>{
-   const u=time.value*9-i*.72,k=clamp(speed/6,0,1);
-   a.position.set(.04*sin(u),.55-i*(.076-.062*k)+.055*sin(u)*i/9,-.16-i*(.059+.035*k));
-   a.rotation.x=-.9+.72*k+.15*cos(u)
+   const u=time.value*10-i*.45;
+   const axis=V(.17*sin(u)+turn*.56*i/14,-.95+.82*flow+.16*sin(u+.9),-.36-flow).normalize().applyQuaternion(toLocal);
+   a.position.copy(tail).addScaledVector(axis,.041);
+   a.quaternion.setFromUnitVectors(V(0,0,-1),axis);tail.addScaledVector(axis,.082)
   });
-  for(const a of trail)a.visible=boost
+  flare+=((boost?1:.38*sprint)-flare)*(1-Math.exp(-dt*17));
+  for(const fn of trails)fn(dt,flare);
+  return step
  }
  // Rail arc length keeps the three coaches and the rider on the same curved path.
  let leg=6,d=0,distance=0;
@@ -183,5 +275,5 @@ const RushWorld=(()=>{
   }
   sky.position.copy(cam.position);optics();frame++
  }
- return {pose,surface,ride,resetTrain,environment,draw,gate,gateMat,halo,fragments,items,scatter,cars,supports,pads}
+ return {pose,resetRunner,surface,ride,resetTrain,environment,draw,gate,gateMat,halo,fragments,items,scatter,cars,supports,pads}
 })();
